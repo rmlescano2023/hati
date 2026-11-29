@@ -71,6 +71,11 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
+  /* The scroller can take focus, and its focus ring would otherwise sit flush
+     against the text. The padding gives the ring room, and the equal negative
+     margin keeps the text exactly where it was. */
+  padding: 4px 6px;
+  margin: -4px -6px;
 }
 
 /* "Latest" and "Earlier": real headings under the dialog's h2, sized as labels. */
