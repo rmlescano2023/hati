@@ -234,6 +234,21 @@ export const joinFlowReady = (s: {
 }): boolean =>
   s.pending && s.loaded && s.profileStatus !== 'loading' && s.phase === 'off' && !s.practice;
 
+/**
+ * Whether "Join a session" is offered now: the sessions have loaded, the profile is ready
+ * (stricter than `joinFlowReady`, which lets a failed profile through for an opened link), no
+ * welcome, tour or sign-off is showing, the user isn't in a practice, and no invite link's flow is
+ * open.
+ */
+export const joinOffered = (s: {
+  loaded: boolean;
+  profileStatus: string;
+  phase: string;
+  practice: boolean;
+  joinOpen: boolean;
+}): boolean =>
+  s.loaded && s.profileStatus === 'ready' && s.phase === 'off' && !s.practice && !s.joinOpen;
+
 const org = (name: string | null, capital: boolean): string =>
   name ?? (capital ? 'The organizer' : 'the organizer');
 
