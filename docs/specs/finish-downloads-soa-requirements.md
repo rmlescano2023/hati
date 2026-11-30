@@ -82,7 +82,7 @@ These shaped the requirements. Points marked **(!)** are traps the tech lead mus
 - The practice Expenses guide never shows Summary (`PracticeExpenses`: "Summary never shows in
   practice"), so the finish flow never runs on a practice session.
 - `InviteMembersDialog` is shared by the Collection card and History detail. Its link block has the
-  SVG `QrCode` (`encodeQr` + `qrPath`) and Copy link. `Button` has `white-space: nowrap`.
+  SVG `QrCode` (`encodeQr` + `qrPath`) and the link text with Copy link (before round 2). `Button` has `white-space: nowrap`.
 - History detail's Delete is `variant="ghost" size="lg"` plus `.delete { color: var(--danger-text) }`.
   The app is dark-only (`tokens.css` has no light theme).
 
@@ -175,10 +175,14 @@ acceptance criterion still holds, and must say so in the spec.
     `Hati-QR-<finished date>.png`.
 - **A23** The share sheet gets the PNG file and a `title` only, with no `text` or `url`, because
   some share targets drop the image when text is attached.
-- **A24** Save QR is a default-style button labelled "Save QR", under the QR's caption ("Scan with a phone camera to join."), centred, with Copy link centred under
-  the link text and both buttons the same width (owner feedback round 1, 2026-12-01; it was beside
-  Copy link). It is disabled while the link is updating, like Copy. It also appears in History detail's Share
-  dialog, which is the same component.
+- **A24** Save QR is a default-style button labelled "Save QR". Owner feedback round 2, 2026-12-01
+  (round 1 read as disconnected): the dialog's link block is the line "Friends can scan this QR to
+  join, or you can send them the QR or the invite link." above the QR, then one centred row of two
+  same-width buttons, Save QR on the left and "Copy invite link" on the right. The link text is no
+  longer shown, unless copying fails (AC-5.8). Both buttons are disabled while the link is
+  updating. The shipped joined-sessions dialog's "Copy link" label changes to "Copy invite link"
+  here, and its "Scan with a phone camera to join." caption is replaced by the line above. It also
+  appears in History detail's Share dialog, which is the same component.
 - **A25** Delete session on hover uses `--danger-bg` as its background, keeps the danger text, and
   has a stronger danger border. Its desktop width (`--footer-action-width`) and its phone size (full
   width, 44px) are unchanged.
@@ -342,10 +346,12 @@ button, so that I can find it, while it still reads as the destructive one.
 **US-8** As an organizer, I want to save the invite QR as an image, so that I can send it to
 friends directly in a chat app, without sending the whole SOA.
 
-- **AC-5.1** Given Share with members with the link loaded, then a "Save QR" button sits centred
-  under the QR's caption, and "Copy link" sits centred under the link text, both the same width
-  (owner feedback round 1, 2026-12-01). While the link is loading, or when it couldn't be loaded, there is
-  no Save QR, just as there is no QR.
+- **AC-5.1** Given Share with members with the link loaded, then the dialog shows, in order, the
+  line "Friends can scan this QR to join, or you can send them the QR or the invite link.", the QR,
+  and one centred row with "Save QR" on the left and "Copy invite link" on the right, both the
+  same width (owner feedback round 2, 2026-12-01), and no link text. Both fit on one row on a
+  360px phone. While the link is loading, or when it couldn't be loaded, there is no Save QR, just
+  as there is no QR.
 - **AC-5.2** Given a touch phone whose browser can share files (iPhone Safari on iOS 15 or later,
   Android Chrome), when I tap "Save QR", then the system share sheet opens on that first tap,
   offering one PNG image. On an iPhone, "Save Image" puts it in Photos.
@@ -355,15 +361,23 @@ friends directly in a chat app, without sending the whole SOA.
   a PNG downloads, named as A22 says, and a screen reader hears "QR image downloaded".
 - **AC-5.5** Given the saved or shared PNG, when I open it, then it shows the QR on white with its
   white border, and the session's display title centred underneath. Scanning it with a phone camera
-  opens exactly the link that Copy link copies.
+  opens exactly the link that Copy invite link copies.
 - **AC-5.6** Given a session name too long for two lines, then the title under the QR stops after
   two lines with an ellipsis, and the QR is the same size as for a short name. Given an unnamed
   session, then the title is the dated label the dialog shows.
 - **AC-5.7** Given I've just reset the link, then Save QR is disabled while "Resetting…" shows.
   Afterwards it saves the new link's QR, never the old one.
 - **AC-5.8** Given sharing fails for any reason other than my dismissing it, then the PNG downloads
-  instead. Given the image can't be made at all, then "Couldn't save the QR. Try again." shows right under
-  the button, as Copy link's error does. No raw browser error is ever shown.
+  instead. Given the image can't be made at all, then "Couldn't save the QR. Try again." shows
+  under the button row, centred, as Copy invite link's error does. No raw browser error is ever
+  shown.
+- **AC-5.8a** (owner feedback round 2, 2026-12-01) Given I tap "Copy invite link" and the copy
+  works, then the link is on the clipboard, the button reads "Copied" for about 2 seconds and
+  flashes in the accent colours for about half a second, and a screen reader hears "Link copied".
+  With reduced motion on, there is no animation and the accent colours are held while it reads
+  "Copied". Given the copy fails, then the error "Couldn't copy. Select the link below and copy it
+  yourself." shows under the button row, with the link text below it and selected. This replaces
+  AC-1.7 and AC-1.8 of joined-sessions for the label and the fallback.
 - **AC-5.9** Given History detail's Share with members, then it has the same Save QR, behaving the
   same way.
 - **AC-5.10** Given a practice card, then there is no Share with members and so no Save QR.
@@ -381,7 +395,7 @@ friends directly in a chat app, without sending the whole SOA.
 - **BR-4** No link is asked for a session with nothing to collect (`everyLinePaid` true, which
   includes having no pairs). Its SOA has no invite block and no "without the invite QR" note.
 - **BR-5** Until the organizer resets it, the link in the finish SOA, the link Share shows, the link
-  Copy link copies, and the QR Save QR saves are all the same link.
+  Copy invite link copies, and the QR Save QR saves are all the same link.
 - **BR-6** The finish SOA uses the same inputs as the card's Download SOA: the session's members
   sorted as on the card, its records, its name, and the closed date for the file name. No amount is
   computed differently.

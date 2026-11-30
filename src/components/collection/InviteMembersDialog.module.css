@@ -13,7 +13,7 @@
   user-select: all;
 }
 
-/* The QR and its caption, centred above the link they encode. */
+/* The line about the QR, then the QR, centred. */
 .qrFigure {
   display: flex;
   flex-direction: column;
@@ -102,7 +102,7 @@
   }
 }
 
-/* The link, its QR and Copy, kept as one block so they can be marked together. */
+/* The QR, its buttons and any error, kept as one block so they can be marked together. */
 .linkBlock {
   display: flex;
   flex-direction: column;
@@ -110,16 +110,50 @@
   min-width: 0;
 }
 
-/* Copy link and Save QR share one fixed width, centred under their content. It is wide enough
-   that Copy link doesn't change size when it reads "Copied", and well inside a 360px phone. */
-.actionButton {
-  align-self: center;
-  width: 8rem;
+/* Save QR and Copy invite link sit side by side, centred as a pair. */
+.buttonRow {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
 }
 
-/* An error sits under its centred button, so it centres too. */
+/* Both buttons share one width, wide enough that Copy invite link doesn't change size when it
+   reads "Copied". On a phone the row is narrower than two of them, so each takes half of it. */
+.rowButton {
+  flex: 0 1 9.5rem;
+  min-width: 0;
+  padding-inline: 8px;
+}
+
+/* An error sits under the centred button row, so it centres too. */
 .actionError {
   text-align: center;
+}
+
+/* Copy's confirmation: the accent colours flash and fade back to the normal button over half a
+   second, while the label reads "Copied". */
+.copied {
+  animation: copiedFlash 0.5s ease-out;
+}
+
+@keyframes copiedFlash {
+  from {
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
+}
+
+/* No animation for reduced motion, so the accent state is simply held while it reads "Copied".
+   The hover selector is spelled out so the button's own hover colour can't override it. */
+@media (prefers-reduced-motion: reduce) {
+  .buttonRow .copied,
+  .buttonRow .copied:hover:not(:disabled) {
+    animation: none;
+    background: var(--accent-bg);
+    border-color: var(--accent);
+    color: var(--accent-text);
+  }
 }
 
 /* While a new link is on its way, the old one is shown but dimmed and can't be tapped. */

@@ -46,7 +46,7 @@ export function InviteMembersDialog({ session, onClose }: Props) {
   const [list, setList] = useState<Participant[] | null>(null);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // Shown by the Copy button it is about, not down with the other errors.
+  // Shown under the button row, not down with the other errors.
   const [copyError, setCopyError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   // The QR image, drawn as soon as the link loads so the Save QR tap can share it at once. It
@@ -103,6 +103,13 @@ export function InviteMembersDialog({ session, onClose }: Props) {
     };
   }, [link, title, fileName]);
 
+  // The link only exists in the page after a failed copy, so it can be selected only once it renders.
+  useEffect(() => {
+    if (copyError !== null && linkEl.current) {
+      window.getSelection()?.selectAllChildren(linkEl.current);
+    }
+  }, [copyError]);
+
   const participants = [...(list ?? session.participants ?? [])].sort((a, b) =>
     compareNames(a.member, b.member),
   );
@@ -117,9 +124,9 @@ export function InviteMembersDialog({ session, onClose }: Props) {
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), COPIED_MS);
     } catch {
-      // No clipboard, or it refused: leave the link selected for the user to copy.
-      setCopyError("Couldn't copy. Select the link and copy it yourself.");
-      if (linkEl.current) window.getSelection()?.selectAllChildren(linkEl.current);
+      // No clipboard, or it refused: the link is shown, and selected by the effect below once it
+      // is on screen, for the user to copy.
+      setCopyError("Couldn't copy. Select the link below and copy it yourself.");
     }
   };
 
@@ -217,37 +224,41 @@ export function InviteMembersDialog({ session, onClose }: Props) {
               aria-busy={updating}
             >
               <figure className={styles.qrFigure}>
-                <QrCode text={link} label={`QR code for the invite link to ${title}`} />
                 <figcaption className={styles.qrCaption}>
-                  Scan with a phone camera to join.
+                  Friends can scan this QR to join, or you can send them the QR or the invite link.
                 </figcaption>
+                <QrCode text={link} label={`QR code for the invite link to ${title}`} />
+              </figure>
+              <div className={styles.buttonRow}>
                 <Button
-                  className={styles.actionButton}
+                  className={styles.rowButton}
                   disabled={updating}
                   onClick={() => void saveQr()}
                 >
                   Save QR
                 </Button>
-                {saveError !== null && (
-                  <p role="alert" className={`${styles.error} ${styles.actionError}`}>
-                    {saveError}
-                  </p>
-                )}
-              </figure>
-              <p ref={linkEl} className={styles.link}>
-                {link}
-              </p>
-              <Button
-                className={styles.actionButton}
-                disabled={updating}
-                onClick={() => void copy()}
-              >
-                {copied ? 'Copied' : 'Copy link'}
-              </Button>
-              {copyError !== null && (
+                <Button
+                  className={copied ? `${styles.rowButton} ${styles.copied}` : styles.rowButton}
+                  disabled={updating}
+                  onClick={() => void copy()}
+                >
+                  {copied ? 'Copied' : 'Copy invite link'}
+                </Button>
+              </div>
+              {saveError !== null && (
                 <p role="alert" className={`${styles.error} ${styles.actionError}`}>
-                  {copyError}
+                  {saveError}
                 </p>
+              )}
+              {copyError !== null && (
+                <>
+                  <p role="alert" className={`${styles.error} ${styles.actionError}`}>
+                    {copyError}
+                  </p>
+                  <p ref={linkEl} className={styles.link}>
+                    {link}
+                  </p>
+                </>
               )}
             </div>
           )}

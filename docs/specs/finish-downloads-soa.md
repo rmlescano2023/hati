@@ -67,7 +67,7 @@ No schema, API, money or dependency change.
 | UI | `src/components/summary/ExportSoaButton.tsx` + `.module.css` | Remove the `'block'` layout, its `hint` prop and its CSS (orphans). `'card'` renders the button and its messages as siblings, with no wrapper. Add a `sessionId` prop to follow a finish job. |
 | UI | `src/components/collection/CollectionCard.tsx` + `.module.css` | The merged actions row, plus `FinishSoaLine` on a Needs setup card. Remove `.withShare`, `.share`, `.shareRow` and the sibling divider rules. |
 | UI | `src/pages/HistoryDetailPage.tsx` + `.module.css` | Delete: `variant="danger"` plus the surface override. Pass `sessionId` to its `ExportSoaButton`. |
-| UI | `src/components/collection/InviteMembersDialog.tsx` + `.module.css` | Save QR centred under the QR caption, Copy link centred under the link text, both one fixed width (owner feedback round 1, 2026-12-01). |
+| UI | `src/components/collection/InviteMembersDialog.tsx` + `.module.css` | The line above the QR, then one centred row of Save QR and Copy invite link at one width, no visible link text unless copying fails, and an accent flash on Copied (owner feedback round 2, 2026-12-01; round 1 put them under the caption and the link text). |
 | UI (new) | `src/components/collection/saveQr.ts` | DOM side of the QR PNG: `makeQrPng`, `canShareFile`. |
 | Tour | `src/components/onboarding/steps.ts` | The `tab-summary` step's `content` (A12). Its target is unchanged. |
 | Tests | see section 8 | |
@@ -533,17 +533,26 @@ navigator.canShare === 'function' && navigator.canShare({ files: [file] })`.
   };
   ```
 
-- Markup (owner feedback round 1, 2026-12-01): Save QR goes inside the `<figure>`, after the
-  `<figcaption>`, centred under the caption, with `{saveError}` right under it. Copy link replaces
-  `<div><Button …>Copy link</Button></div>` as a bare `<Button>`, centred under the link text, with
-  `{copyError}` under it. Both buttons carry `className={styles.actionButton}`, and both stay inside
-  `link !== null && !loading`, so there's no Save QR while the link loads or fails (AC-5.1), and the
-  `.updating` dimming on `.linkBlock` still covers both. The existing `note` live region announces
-  "QR image downloaded" (AC-5.4).
-- CSS: `.actionButton { align-self: center; width: 8rem; }` shared by both buttons, so they match
-  and Copy link doesn't resize when it reads "Copied"; `.actionError { text-align: center; }` for
-  the errors under them. The old `.linkActions` row is removed. No phone rule is needed: 8rem
-  (128px) fits a 360px phone, and the dialog's buttons are 38px tall on phones, as before.
+- Markup (owner feedback round 2, 2026-12-01, replacing round 1's): inside `link !== null &&
+  !loading`, the `<figure>` holds the `<figcaption>` first, "Friends can scan this QR to join, or
+  you can send them the QR or the invite link.", then the `<QrCode>`. After the figure comes
+  `<div className={styles.buttonRow}>` with Save QR on the left and Copy on the right, both
+  `className={styles.rowButton}` and `disabled={updating}`; Copy reads `copied ? 'Copied' : 'Copy
+  invite link'` and adds `styles.copied` while `copied`. `{saveError}` and `{copyError}` follow the
+  row, centred (`.actionError`). The link `<p ref={linkEl} className={styles.link}>` is no longer
+  always rendered: it shows only when `copyError !== null`, under the error. Since it isn't mounted
+  when the copy fails, a `useEffect` on `copyError` selects it with `selectAllChildren` once it
+  renders. The error reads "Couldn't copy. Select the link below and copy it yourself." The
+  `.updating` dimming on `.linkBlock` still covers the figure, the row and the errors, and the
+  `note` live region still announces "Link copied" and "QR image downloaded".
+- CSS: `.buttonRow { display: flex; justify-content: center; gap: 8px; }` and `.rowButton { flex:
+  0 1 9.5rem; min-width: 0; padding-inline: 8px; }`. 9.5rem (152px) fits "Copy invite link" and
+  "Copied" without resizing, and at 360px the two shrink to half the row each, staying on one
+  line. `.copied` runs `@keyframes copiedFlash` for 0.5s (`from` the accent state, `--accent-bg`,
+  `--accent` and `--accent-text`, to the button's own colours). Under `prefers-reduced-motion:
+  reduce`, `.copied` has `animation: none` and holds the accent colours, with the hover state
+  spelled out so the button's hover colour can't override it. Round 1's `.actionButton` is
+  replaced by `.rowButton`; `.actionError` stays, for the centred errors.
 
 `navigator.share` and `navigator.canShare` with `files` are in TypeScript's DOM lib, so no type
 shims are needed.

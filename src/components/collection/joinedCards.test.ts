@@ -453,10 +453,13 @@ describe('no new onboarding targets (BR-G7, BR-G8)', () => {
     );
   });
 
-  it('puts the QR before the link text and Copy link (A1)', () => {
+  it('puts the QR before the buttons, and the link only after a failed copy (A1, A24)', () => {
     const dialog = source('./InviteMembersDialog.tsx');
     expect(dialog).toContain('<QrCode');
-    expect(dialog.indexOf('<QrCode')).toBeLessThan(dialog.indexOf('ref={linkEl}'));
+    expect(dialog.indexOf('<QrCode')).toBeLessThan(dialog.indexOf('onClick={() => void saveQr()}'));
+    expect(dialog.indexOf('onClick={() => void saveQr()}')).toBeLessThan(
+      dialog.indexOf('ref={linkEl}'),
+    );
   });
 });
 
@@ -1063,24 +1066,53 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(count(markup, 'aria-label="Stop tracking Bali Trip"')).toBe(1);
   });
 
-  it('offers Save QR under the QR caption, centred and as wide as Copy link, sharing the file where the phone can and downloading elsewhere (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
+  it('lays out the line, the QR, then Save QR and Copy invite link as one centred pair (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
     const dialog = css('./InviteMembersDialog.tsx');
     expect(dialog).toContain('Save QR');
     expect(dialog).toContain('navigator.share({ files: [qrFile], title })');
     expect(dialog).toContain("'AbortError'");
     expect(dialog).toContain("'QR image downloaded'");
     expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
-    // Save QR sits inside the figure, after the caption, and Copy link follows the link text.
+    // The line comes first in the figure, then the QR.
     expect(dialog).toMatch(
-      /<\/figcaption>\s*<Button[^>]*className=\{styles\.actionButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}/,
+      /<figure[^>]*>\s*<figcaption[^>]*>\s*Friends can scan this QR to join, or you can send them the QR or the invite link\.\s*<\/figcaption>\s*<QrCode /,
     );
+    expect(dialog).not.toContain('Scan with a phone camera to join.');
+    // Then one row: Save QR on the left, Copy invite link on the right, both dimmed by `updating`.
     expect(dialog).toMatch(
-      /\{link\}\s*<\/p>\s*<Button[^>]*className=\{styles\.actionButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}/,
+      /<\/figure>\s*<div className=\{styles\.buttonRow\}>\s*<Button[^>]*className=\{styles\.rowButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}[^>]*>\s*Save QR\s*<\/Button>\s*<Button[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}[^>]*>\s*\{copied \? 'Copied' : 'Copy invite link'\}/,
     );
-    expect(dialog).not.toContain('linkActions');
-    // One shared width, centred, so the two buttons match.
-    expect(css('./InviteMembersDialog.module.css')).toMatch(
-      /\.actionButton \{[^}]*align-self: center;[^}]*width: 8rem;/,
+    expect(dialog).not.toContain('Copy link');
+    expect(dialog).not.toContain('actionButton');
+    // One shared width, centred as a pair, so the two buttons match.
+    const styles = css('./InviteMembersDialog.module.css');
+    expect(styles).toMatch(/\.buttonRow \{[^}]*justify-content: center;/);
+    expect(styles).toMatch(/\.rowButton \{[^}]*flex: 0 1 9\.5rem;/);
+  });
+
+  it('shows the link only after a failed copy, selected, under the error (AC-5.8)', () => {
+    const dialog = css('./InviteMembersDialog.tsx');
+    expect(dialog).toContain('"Couldn\'t copy. Select the link below and copy it yourself."');
+    // The only link text in the page sits inside the failed-copy branch, after its error.
+    expect(dialog.split('{link}\n')).toHaveLength(2);
+    expect(dialog).toMatch(
+      /\{copyError !== null && \(\s*<>\s*<p role="alert"[^>]*>\s*\{copyError\}\s*<\/p>\s*<p ref=\{linkEl\} className=\{styles\.link\}>\s*\{link\}\s*<\/p>/,
+    );
+    expect(dialog).toContain('selectAllChildren(linkEl.current)');
+  });
+
+  it('flashes the accent colours on Copied for half a second, and holds them for reduced motion (AC-5.8)', () => {
+    const dialog = css('./InviteMembersDialog.tsx');
+    expect(dialog).toContain('copied ? `${styles.rowButton} ${styles.copied}` : styles.rowButton');
+    expect(dialog).toContain("setNote('Link copied')");
+    const styles = css('./InviteMembersDialog.module.css');
+    expect(styles).toMatch(/\.copied \{[^}]*animation: copiedFlash 0\.5s/);
+    expect(styles).toMatch(
+      /@keyframes copiedFlash \{[^@]*var\(--accent-bg\)[^@]*var\(--accent-text\)/,
+    );
+    const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(
+      /animation: none;[^}]*background: var\(--accent-bg\);[^}]*color: var\(--accent-text\)/,
     );
   });
 
