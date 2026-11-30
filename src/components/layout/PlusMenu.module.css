@@ -1,4 +1,4 @@
-/* The menu only ever renders at phone width, where the + is the way in. */
+/* The menu only ever renders at phone width, where New is the way in. */
 @media (max-width: 640px) {
   .backdrop {
     position: fixed;
@@ -6,36 +6,49 @@
     z-index: 19;
   }
 
-  /* Above the + and clear of the tab pill: the pill's top sits about 83px above the bottom edge
-     (16px offset, 6px padding twice, 2px border, about 53px tabs). Right-aligned with the +. */
+  /* A card above the tab bar, right-aligned with it and New: the bar's top is 88px above the bottom
+     edge (NavTabs.module.css), plus an 8px gap. */
   .menu {
     position: fixed;
     right: calc(env(safe-area-inset-right) + 16px);
-    bottom: calc(env(safe-area-inset-bottom) + 92px);
+    bottom: calc(env(safe-area-inset-bottom) + 96px);
     z-index: 21;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 180px;
-    max-width: calc(100vw - 32px);
+    min-width: 228px;
+    max-width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
     padding: 6px;
-    border: 1px solid var(--border2);
-    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    border-radius: 20px;
     background: var(--surface);
     box-shadow: var(--shadow-md);
   }
 
   .item {
-    min-height: 44px;
-    padding: 0 14px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 64px;
+    padding: 12px;
     border: 0;
-    border-radius: var(--radius-sm);
+    border-radius: 14px;
     background: none;
     color: var(--text);
     font: inherit;
-    font-size: 14px;
     text-align: left;
     cursor: pointer;
+  }
+
+  /* A thin divider between rows, inset to the rows' padding, drawn over a row's hover fill. */
+  .item + .item::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--border);
   }
 
   .item:hover,
@@ -43,5 +56,38 @@
     background: var(--surface2);
     outline: none;
     box-shadow: none;
+  }
+
+  .icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
+
+  .session {
+    color: var(--accent);
+  }
+
+  .collection {
+    color: var(--info);
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .subtitle {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text2);
   }
 }

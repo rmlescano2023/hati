@@ -1,19 +1,20 @@
 import { useEffect, useRef, type FocusEvent, type KeyboardEvent } from 'react';
+import { CollectionIcon, SessionIcon } from '../shared/icons';
 import styles from './PlusMenu.module.css';
 
 type Props = {
   onNew: () => void;
   onJoin: () => void;
-  /** `refocus` puts focus back on the + (Escape, Tab); a tap outside or focus leaving doesn't. */
+  /** `refocus` puts focus back on New (Escape, Tab); a tap outside or focus leaving doesn't. */
   onClose: (refocus: boolean) => void;
-  /** The +'s id. Focus moving to it isn't "leaving", because its own click toggles the menu. */
+  /** New's id. Focus moving to it isn't "leaving", because its own click toggles the menu. */
   toggleId: string;
 };
 
 /**
- * What the phone's + opens: "New session" or "Join a session". It sits above the + and the tab
- * pill, with a backdrop that closes it. It is no tour target, because the tour's new-session target is
- * the + itself.
+ * What the phone's New opens: Session (a new session) or Collection (the New Collection dialog). A
+ * card above the tab bar's New item, with a backdrop that closes it. It is no tour target, because
+ * the tour's new-session target is New itself.
  */
 export function PlusMenu({ onNew, onJoin, onClose, toggleId }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
@@ -57,30 +58,56 @@ export function PlusMenu({ onNew, onJoin, onClose, toggleId }: Props) {
 
   return (
     <>
-      {/* Under the tab pill and the + (z 20), over everything else, so a tap outside closes the
-          menu and does nothing else, while a tab or the + still works. A click rather than a
-          pointer-down, so the tap's click can't land on whatever is underneath. */}
+      {/* Under the tab bar (z 20), over everything else, so a tap outside closes the menu and
+          does nothing else, while a tab or New still works. A click rather than a pointer-down,
+          so the tap's click can't land on whatever is underneath. */}
       <div className={styles.backdrop} aria-hidden="true" onClick={() => onClose(false)} />
       <div
         id="plus-menu"
         ref={menuRef}
         role="menu"
-        aria-label="New or join a session"
+        aria-label="New"
         className={styles.menu}
         onKeyDown={keys}
         onBlur={leave}
       >
-        <button type="button" role="menuitem" tabIndex={-1} className={styles.item} onClick={onNew}>
-          New session
+        <button
+          type="button"
+          role="menuitem"
+          tabIndex={-1}
+          className={styles.item}
+          aria-labelledby="plus-menu-session"
+          aria-describedby="plus-menu-session-note"
+          onClick={onNew}
+        >
+          <SessionIcon className={`${styles.icon} ${styles.session}`} />
+          <span className={styles.text}>
+            <span id="plus-menu-session" className={styles.title}>
+              Session
+            </span>
+            <span id="plus-menu-session-note" className={styles.subtitle}>
+              Log what everyone spent
+            </span>
+          </span>
         </button>
         <button
           type="button"
           role="menuitem"
           tabIndex={-1}
           className={styles.item}
+          aria-labelledby="plus-menu-collection"
+          aria-describedby="plus-menu-collection-note"
           onClick={onJoin}
         >
-          Join a session
+          <CollectionIcon className={`${styles.icon} ${styles.collection}`} />
+          <span className={styles.text}>
+            <span id="plus-menu-collection" className={styles.title}>
+              Collection
+            </span>
+            <span id="plus-menu-collection-note" className={styles.subtitle}>
+              Track a shared bill
+            </span>
+          </span>
         </button>
       </div>
     </>
