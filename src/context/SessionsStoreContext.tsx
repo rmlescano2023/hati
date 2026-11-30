@@ -37,9 +37,14 @@ type SessionsStoreValue = {
   /**
    * Finishes a draft. `me` is who the user said they are in it, or null for no
    * pick; it travels in the same save as the finish, so neither lands without
-   * the other.
+   * the other. `onSettled` hears true once the server accepts that save, or
+   * false when it fails or there was nothing to finish; see `useServerSessions`.
    */
-  closeSession: (sessionId: string, me: string | null) => void;
+  closeSession: (
+    sessionId: string,
+    me: string | null,
+    onSettled?: (saved: boolean) => void,
+  ) => void;
   /** Sets who the user is in a finished session: a member, or `NOT_IN_SESSION`. */
   setMe: (sessionId: string, me: string) => void;
   /** Records payments on a finished session, all or nothing; see `useServerSessions`. */
@@ -280,19 +285,22 @@ function SessionsStoreCore({
   );
 
   const closeSession = useCallback(
-    (sessionId: string, me: string | null) => {
-      updateSession(sessionId, (session) =>
-        session.records.length === 0 || session.status === 'closed'
-          ? session
-          : {
-              ...session,
-              status: 'closed',
-              closedAt: new Date().toISOString(),
-              me: me ?? session.me,
-              // Finished by a Hati with Collection, in the same save that finishes it,
-              // so the mark can't be missing (Q1).
-              finishedWithCollection: true,
-            },
+    (sessionId: string, me: string | null, onSettled?: (saved: boolean) => void) => {
+      updateSession(
+        sessionId,
+        (session) =>
+          session.records.length === 0 || session.status === 'closed'
+            ? session
+            : {
+                ...session,
+                status: 'closed',
+                closedAt: new Date().toISOString(),
+                me: me ?? session.me,
+                // Finished by a Hati with Collection, in the same save that finishes it,
+                // so the mark can't be missing (Q1).
+                finishedWithCollection: true,
+              },
+        onSettled,
       );
     },
     [updateSession],

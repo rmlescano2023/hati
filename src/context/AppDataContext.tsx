@@ -13,8 +13,6 @@ import type { NewPurchaseRecord, PurchaseRecord } from '../types';
  * know nothing about sessions at all.
  */
 type AppDataValue = {
-  /** The session's name, for the SOA it exports; null when unnamed. */
-  name: string | null;
   members: string[];
   records: PurchaseRecord[];
   addMember: (rawName: string, include?: ItemRef[]) => boolean;
@@ -26,8 +24,11 @@ type AppDataValue = {
   removeItem: (recordId: string, itemId: string) => void;
   /** Writes an edited saved item back in one change; see the store's `saveItemEdit`. */
   saveItemEdit: (ref: ItemRef, next: StagedItem) => void;
-  /** Finishes the session; `me` is who the user said they are in it, or null for no pick. */
-  closeSession: (me: string | null) => void;
+  /**
+   * Finishes the session; `me` is who the user said they are in it, or null for no pick.
+   * `onSettled` hears whether the server accepted the close; see the store's `closeSession`.
+   */
+  closeSession: (me: string | null, onSettled?: (saved: boolean) => void) => void;
   replaceData: (data: { members: string[]; records: PurchaseRecord[] }) => void;
   resetAll: () => void;
 };
@@ -55,7 +56,6 @@ export function AppDataProvider({
   const value = useMemo<AppDataValue | null>(() => {
     if (!session) return null;
     return {
-      name: session.name,
       members: session.members,
       records: session.records,
       addMember: (name, include) => store.addMember(sessionId, name, include),
@@ -65,7 +65,7 @@ export function AppDataProvider({
       removeRecord: (recordId) => store.removeRecord(sessionId, recordId),
       removeItem: (recordId, itemId) => store.removeItem(sessionId, recordId, itemId),
       saveItemEdit: (ref, next) => store.saveItemEdit(sessionId, ref, next),
-      closeSession: (me) => store.closeSession(sessionId, me),
+      closeSession: (me, onSettled) => store.closeSession(sessionId, me, onSettled),
       replaceData: (data) => store.replaceSessionData(sessionId, data),
       // Scoped to this session on purpose: the dev Reset button should not be
       // able to wipe other drafts or anything already filed into History.

@@ -27,7 +27,8 @@ type Props = {
   tab: SessionTabId;
   onTabChange: (tab: SessionTabId) => void;
   onBack: () => void;
-  onClosed: () => void;
+  /** Called when the session is finished; `closeSaved` is what the SOA waits for before asking for the invite link. */
+  onClosed: (closeSaved: Promise<boolean>) => void;
   /** Starts the Expenses guide. "?" shows on the Expenses tab only while this is given. */
   onHelp?: () => void;
   /** The "Leave without saving?" message while there's unsaved work, else null, so the app can ask before a tutorial. */

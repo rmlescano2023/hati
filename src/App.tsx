@@ -25,15 +25,21 @@ import { PracticeCollection } from './components/onboarding/guides/PracticeColle
 import { PracticeExpenses } from './components/onboarding/guides/PracticeExpenses';
 import { JoinFlow } from './components/join/JoinFlow';
 import type { ScreenShape } from './components/onboarding/steps';
+import { finishSoaJobs } from './hooks/useFinishSoa';
 import { useInvites } from './hooks/useInvites';
 import { useOnboarding } from './hooks/useOnboarding';
 import { guideOfferDue, type Guide } from './lib/guideOffer';
 import { whatsNewNotes } from './lib/whatsNew';
-import { buildCollection, waitingForMeCount } from './lib/collection';
+import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collection';
+import { runFinishSoa } from './lib/finishSoa';
+import { sortNames } from './lib/format';
+import { isPracticeId } from './lib/practiceId';
 import { joinFlowReady } from './lib/joinedSessions';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
+import type { Session } from './types';
+import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
 /**
@@ -83,6 +89,36 @@ export default function App() {
       return link ? inviteUrl(window.location.origin, link.token) : null;
     },
     [getLink],
+  );
+  // Finishing a session downloads its SOA, with the invite QR once the close has saved. It starts
+  // here rather than in Summary because Summary unmounts as the app moves on, and the invite
+  // request needs Clerk. The screen it lands on reads the job's progress.
+  const startFinishSoa = useCallback(
+    (session: Session, closeSaved: Promise<boolean>) => {
+      finishSoaJobs.start(session.id, () =>
+        runFinishSoa({
+          needsLink: !isPracticeId(session.id) && !everyLinePaid(session),
+          closeSaved,
+          getInviteUrl: () => inviteUrlFor(session.id),
+          download: async (inviteUrl) => {
+            try {
+              await downloadSoa({
+                members: sortNames(session.members),
+                records: session.records,
+                name: session.name,
+                // The date `closeSession` stamps, so a later card export has the same name.
+                fileNameSuffix: new Date().toISOString().slice(0, 10),
+                inviteUrl,
+              });
+            } catch (err) {
+              if (import.meta.env.DEV) console.warn('soa: could not create the PDF at finish', err);
+              throw err;
+            }
+          },
+        }),
+      );
+    },
+    [inviteUrlFor],
   );
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
@@ -750,7 +786,10 @@ export default function App() {
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
-          onClosed={() => {
+          onClosed={(closeSaved) => {
+            // Before the move, so Collection finds the job already preparing.
+            const finished = sessions.find((s) => s.id === screen.sessionId);
+            if (finished) startFinishSoa(finished, closeSaved);
             window.scrollTo(0, 0);
             setScreen({ kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' });
           }}

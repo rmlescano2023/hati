@@ -55,11 +55,12 @@ export function FinishSessionDialog({ members, onCancel, onConfirm }: Props) {
         }}
       >
         <h2 id="finish-title" className={confirmStyles.title}>
-          Finish this session?
+          Finish Session and Download SOA?
         </h2>
         <p className={confirmStyles.message}>
-          The numbers become final and can no longer be edited. You can track who has paid in
-          Collection, and the session is filed in History.
+          The numbers become final and can no longer be edited. The SOA downloads with an invite QR
+          members can scan to track what they owe. You can track who has paid in Collection, and the
+          session is filed in History.
         </p>
         {picking && (
           <div className={styles.picker}>
@@ -80,7 +81,7 @@ export function FinishSessionDialog({ members, onCancel, onConfirm }: Props) {
         <div className={confirmStyles.actions}>
           <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary">
-            Finish Session
+            Finish & Download SOA
           </Button>
         </div>
       </form>
