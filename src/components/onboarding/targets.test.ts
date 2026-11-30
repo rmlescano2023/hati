@@ -104,7 +104,7 @@ describe('the new-session target (AC-5.13)', () => {
     expect(others.filter((f) => declaredIn(f) > 0)).toEqual([]);
   });
 
-  it('is not declared by the + menu or the Join a session dialog', () => {
+  it('is not declared by the New menu or the New Collection dialog', () => {
     for (const file of [
       'components/layout/PlusMenu.tsx',
       'components/join/JoinSessionDialog.tsx',

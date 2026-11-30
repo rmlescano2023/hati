@@ -77,7 +77,7 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
     'Joined sessions.',
     "“I've paid.”",
     'Collection and History.',
-    'Join a session.',
+    'New Collection.',
   ];
   const inOrder = (markup: string, parts: string[]) => {
     const at = parts.map((p) => markup.indexOf(p));

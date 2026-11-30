@@ -20,7 +20,13 @@ describe('JoinSessionDialog markup', () => {
     expect(markup).toContain('<dialog');
     expect(markup).toContain('aria-labelledby="join-session-title"');
     expect(tagWith('id="join-session-title"')).toContain('tabindex="-1"');
-    expect(markup).toMatch(/id="join-session-title"[^>]*>Join a session<\/h2>/);
+    expect(markup).toMatch(/id="join-session-title"[^>]*>New Collection<\/h2>/);
+  });
+
+  it('puts "Track a shared bill" under the title and above the hint', () => {
+    const sub = markup.indexOf('>Track a shared bill</p>');
+    expect(sub).toBeGreaterThan(markup.indexOf('</h2>'));
+    expect(sub).toBeLessThan(markup.indexOf('Paste the invite link'));
   });
 
   it('explains the two ways in, and labels the field', () => {

@@ -15,7 +15,7 @@ export function scanSize(width: number, height: number): { width: number; height
 export type JoinInputMessage =
   'notInviteLink' | 'noQr' | 'notInviteQr' | 'badImage' | 'tooLarge' | 'readerFailed' | 'reading';
 
-/** What "Join a session" says under its field. `reading` is a status; the rest are errors. */
+/** What "New Collection" says under its field. `reading` is a status; the rest are errors. */
 export const JOIN_INPUT_MESSAGES: Record<JoinInputMessage, string> = {
   notInviteLink: "That isn't a Hati invite link. Paste the whole link, or upload the QR image.",
   noQr: "Couldn't find a QR code in that image. Try a clearer screenshot, or paste the link instead.",

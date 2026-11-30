@@ -66,8 +66,8 @@ describe('WHATS_NEW_NOTES', () => {
       },
       {
         version: 3,
-        title: 'Join a session.',
-        body: 'Got an invite link or a picture of its QR? On a computer, click Join a session in Collection. On a phone, tap + and choose Join a session. Then paste the link or upload the picture.',
+        title: 'New Collection.',
+        body: 'Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.',
       },
       {
         version: 2,
@@ -96,7 +96,7 @@ describe('WHATS_NEW_NOTES', () => {
 
 describe('whatsNewNotes', () => {
   const titles = (notes: { title: string }[]) => notes.map((n) => n.title);
-  const latest = ['Joined sessions.', "“I've paid.”", 'Collection and History.', 'Join a session.'];
+  const latest = ['Joined sessions.', "“I've paid.”", 'Collection and History.', 'New Collection.'];
   const earlierAll = ['Receipts, item by item.', 'Guides.', 'Collection.', 'Your name.'];
 
   it.each([null, 0])('gives everything to an account that has seen %s (AC-WC1.1)', (seen) => {

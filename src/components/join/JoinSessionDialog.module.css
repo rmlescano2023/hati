@@ -3,6 +3,14 @@
   outline: none;
 }
 
+/* Under the title, closer to it than the body's 8px gap, so it reads as the title's second line. */
+.subtitle {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text2);
+}
+
 /* The label over the field, as the profile name's (ProfileNameField.module.css). */
 .field {
   display: flex;

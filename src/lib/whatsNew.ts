@@ -27,8 +27,8 @@ export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = [
   },
   {
     version: 3,
-    title: 'Join a session.',
-    body: 'Got an invite link or a picture of its QR? On a computer, click Join a session in Collection. On a phone, tap + and choose Join a session. Then paste the link or upload the picture.',
+    title: 'New Collection.',
+    body: 'Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.',
   },
   {
     version: 2,

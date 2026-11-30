@@ -235,7 +235,7 @@ export const joinFlowReady = (s: {
   s.pending && s.loaded && s.profileStatus !== 'loading' && s.phase === 'off' && !s.practice;
 
 /**
- * Whether "Join a session" is offered now: the sessions have loaded, the profile is ready
+ * Whether "New Collection" is offered now: the sessions have loaded, the profile is ready
  * (stricter than `joinFlowReady`, which lets a failed profile through for an opened link), no
  * welcome, tour or sign-off is showing, the user isn't in a practice, and no invite link's flow is
  * open.

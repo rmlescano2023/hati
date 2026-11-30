@@ -22,7 +22,7 @@ type Props = {
   onOpenSession: (sessionId: string) => void;
   /** Starts a session and opens it — the same action the nav row offers. */
   onNewSession: () => void;
-  /** Opens "Join a session"; when absent (tour, not loaded, practice) the empty state offers only New Session. */
+  /** Opens "New Collection"; when absent (tour, not loaded, practice) the empty state offers only New Session. */
   onJoinSession?: () => void;
   /** Dev-only: starts the onboarding tour without touching the account flag. */
   onPreviewTour?: () => void;
@@ -89,7 +89,7 @@ export function HomePage({
             </Button>
             {onJoinSession && (
               <Button size="lg" id="home-join" onClick={onJoinSession}>
-                Join a session
+                + New Collection
               </Button>
             )}
           </EmptyState>

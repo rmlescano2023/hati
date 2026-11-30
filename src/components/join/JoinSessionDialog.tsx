@@ -18,7 +18,7 @@ type Props = {
 };
 
 /**
- * "Join a session": paste an invite link (or a message holding it, or a bare token), or upload a
+ * "New Collection": paste an invite link (or a message holding it, or a bare token), or upload a
  * picture of its QR. Nothing is stored and nothing is sent here; a value that looks like an
  * invite goes on to `JoinFlow`, which checks it with the server. It is mounted only while open,
  * so every opening starts empty.
@@ -94,8 +94,9 @@ export function JoinSessionDialog({ onInvite, onCancel }: Props) {
           tabIndex={-1}
           className={`${confirm.title} ${styles.title}`}
         >
-          Join a session
+          New Collection
         </h2>
+        <p className={styles.subtitle}>Track a shared bill</p>
         <p className={confirm.message}>
           Paste the invite link you were sent, or upload a picture of its QR code.
         </p>

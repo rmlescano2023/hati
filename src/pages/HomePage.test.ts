@@ -19,11 +19,11 @@ const render = (onJoinSession?: () => void) =>
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('Home empty state', () => {
-  it('offers Join a session under + New Session, and tags only + New Session for the tour', () => {
+  it('offers + New Collection under + New Session, and tags only + New Session for the tour', () => {
     const markup = render(() => {});
     expect(markup).toContain('No sessions in progress');
     const newAt = markup.indexOf('+ New Session');
-    const joinAt = markup.indexOf('Join a session');
+    const joinAt = markup.indexOf('+ New Collection');
     expect(newAt).toBeGreaterThan(-1);
     expect(joinAt).toBeGreaterThan(newAt);
     expect(count(markup, 'data-tour="new-session"')).toBe(1);
@@ -35,6 +35,6 @@ describe('Home empty state', () => {
   it('offers only + New Session without onJoinSession, as during the tour', () => {
     const markup = render();
     expect(markup).toContain('+ New Session');
-    expect(markup).not.toContain('Join a session');
+    expect(markup).not.toContain('New Collection');
   });
 });
