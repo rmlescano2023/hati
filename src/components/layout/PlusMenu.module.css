@@ -1,0 +1,47 @@
+/* The menu only ever renders at phone width, where the + is the way in. */
+@media (max-width: 640px) {
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+  }
+
+  /* Above the + and clear of the tab pill: the pill's top sits about 83px above the bottom edge
+     (16px offset, 6px padding twice, 2px border, about 53px tabs). Right-aligned with the +. */
+  .menu {
+    position: fixed;
+    right: calc(env(safe-area-inset-right) + 16px);
+    bottom: calc(env(safe-area-inset-bottom) + 92px);
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 180px;
+    max-width: calc(100vw - 32px);
+    padding: 6px;
+    border: 1px solid var(--border2);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  .item {
+    min-height: 44px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .item:hover,
+  .item:focus-visible {
+    background: var(--surface2);
+    outline: none;
+    box-shadow: none;
+  }
+}
