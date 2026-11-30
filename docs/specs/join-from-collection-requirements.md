@@ -6,6 +6,10 @@ top of Collection". The intake's defaults are recorded as assumptions A1 to A6; 
 analyst's. There are no open questions left. Branch `join-from-collection`, made from
 `finish-downloads-soa` at 2ddedab.
 
+**Owner feedback round 1 (2026-12-01):** [section 10](#10-owner-feedback-round-1-2026-12-01) renames
+"Join a session" to "New Collection" and redesigns the phone tab bar and its menu. It supersedes the ACs
+it lists.
+
 ## 0. Owner decisions after intake (2026-12-01)
 
 - **7. Where "Join a session" lives (replaces the in-page Collection button).** In the owner's words: "in
@@ -616,3 +620,80 @@ that I use it next time I'm sent a QR picture.
 None. Q1 to Q3 were answered on 2026-12-01 (decisions 9, 8 and 7). Defaults the owner may still want to
 look at: A10/A11 (Collection's empty state is text only), A24 (label capitals) and A26 (v3 or v4 for the
 note).
+
+## 10. Owner feedback round 1 (2026-12-01)
+
+The owner's decisions after seeing the build (`811c2c2`). They are settled. No analyst pass was
+run; the tech lead recorded this delta with the spec addendum
+([`join-from-collection.md` section 13](join-from-collection.md#13-owner-feedback-round-1-2026-12-01)).
+Where this section differs from sections 0 to 9, it wins.
+
+### 10.1 Decisions
+
+- **11. Phone tab bar.** At 640px and below, one full-width floating pill: Home · Collection · History ·
+  New. Icon over label, icons larger than before, Hati's own tab icons. The active tab has a grey rounded
+  background with a green icon and label. New is the + inside the pill, replacing the separate floating
+  +. While the menu is open its icon is × and its label stays "New". The Collection count badge stays.
+- **12. The New menu.** A rounded card above the bar, right-aligned with it. Rows are separated by thin
+  dividers, and each has a coloured icon, a bold title and a muted subtitle: **Session** / "Log what
+  everyone spent" (starts a new session) and **Collection** / "Track a shared bill" (opens the
+  paste/upload dialog).
+- **13. Rename.** "Join a session" becomes **"New Collection"** everywhere: desktop Collection's nav
+  button "+ New Collection", Home's empty-state second button "+ New Collection", the dialog title "New
+  Collection" with "Track a shared bill" under it, and the What's new note.
+- **14.** Desktop is otherwise unchanged. Dialog behaviour, join outcomes and every close or focus rule
+  are unchanged.
+
+### 10.2 Superseded
+
+| Was | Now |
+|---|---|
+| A20 (the + is "New or join a session", its icon never changes) | AC-8.4, AC-8.6 |
+| A24 (labels "Join a session" and "New session") | Decision 13; AC-1.1, AC-1.6, AC-1.9, AC-8.5 below |
+| AC-1.1 | Given desktop on Collection, then the nav row's action slot shows **"+ New Collection"** where "+ New Session" was, in the same primary style. It has no icon and no `data-tour`. |
+| AC-1.5 | As before, with "+ New Collection" in place of "Join a session". |
+| AC-1.6 | As before, but the secondary button reads **"+ New Collection"**. |
+| AC-1.8 | As before: no "+ New Collection" anywhere in a practice guide. |
+| AC-1.9 | As before, but the dialog is titled **"New Collection"**, with **"Track a shared bill"** directly under the title and above the existing hint line. It opens from desktop Collection's "+ New Collection", Home's "+ New Collection" or the phone menu's Collection row. |
+| AC-5.1 | Given a phone on Home (with drafts), Collection or History, when I tap New, then the menu (AC-8.5) opens above the bar, New's icon turns to ×, and nothing else happens. |
+| AC-5.2 | When I tap **Session**, then the menu closes and the New Session dialog opens. |
+| AC-5.3 | When I tap **Collection**, then the menu closes and the dialog from AC-1.9 opens on the current tab. |
+| AC-5.4 | As before, with "New" in place of "+". New's icon is back to + once the menu closes. |
+| AC-5.5 | As before, except New is announced **"New session or collection"** while it opens the menu. The menu is labelled **"New"**, and each item is named by its title and described by its subtitle. |
+| AC-5.6 | Given the menu at 360 x 740 and 375 x 667, then it is fully on screen, at least 16px from the side edges, at least 8px above the tab bar, each row at least 38px tall, clear of the dev tools icon, above the page and under any dialog. |
+| AC-5.7 | As before, with Collection's slot "+ New Collection". |
+| AC-5.9, AC-5.10 | As before, with "New" in place of "+". New shows no × (no menu opens). |
+| AC-5.11 | Given an empty Home on a phone, then the bar has the three tabs and no New (as the + before it), and the empty state shows "+ New Session" and "+ New Collection". |
+| AC-5.13 | As before: `data-tour="new-session"` is on New (the same element as before), desktop Home's "+ New Session" and Home's empty-state "+ New Session". The menu, its rows and both "+ New Collection" buttons carry none. `nav-home`, `nav-collection` and `nav-history` stay on the tabs. |
+| AC-5.14 | As before: the New menu is the only way to "New Collection" on a phone's Collection or History. |
+| AC-7.1 | The note is titled **"New Collection."** with the body **"Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture."** Its place and version (AC-7.2, A26) are unchanged. |
+| BR-J10 | The same table, with "+ New Collection" for desktop Collection and "New menu" for the phone cells. The close rules are unchanged. |
+| BR-J11 | As before, with "New" for "the phone +" and "+ New Collection" for "Join a session". |
+
+### 10.3 New acceptance criteria: the phone tab bar
+
+- **AC-8.1** Given a phone (640px and below) on Home with drafts, Collection or History, then the tabs and
+  New sit in one pill, 16px from the left, right and bottom edges (plus the safe-area insets), in four
+  equal parts, each an icon over a one-line label. Given an empty Home, then the pill holds the three
+  tabs only.
+- **AC-8.2** Given the bar at 360px, then every label shows in full on one line and nothing scrolls
+  sideways.
+- **AC-8.3** Given the active tab, then it has a grey rounded background with a green icon and label.
+  The other items have no background, and keyboard focus still shows a ring on every item.
+- **AC-8.4** Given the menu is closed, then New shows a + over "New". Given it is open, then New shows a
+  × over "New".
+- **AC-8.5** Given the menu is open, then it is a rounded card, right-aligned with the bar, with two rows
+  divided by a thin line. Each row has a coloured icon, a bold title and a muted subtitle: "Session" /
+  "Log what everyone spent", then "Collection" / "Track a shared bill".
+- **AC-8.6** Given claims waiting on Collection, then the count badge shows on the Collection tab's icon,
+  with the same text and announcement as before.
+- **AC-8.7** Given the end of any page under the bar (Home, Collection, History), then it scrolls fully
+  clear of the bar.
+- **AC-8.8** Given desktop (641px and up), then the nav row looks and behaves as at `811c2c2` apart
+  from the AC-1.1 label. Given a session's tabs or a practice guide at any width, then their tab bar
+  looks as before.
+- **AC-8.9** Given the first-run tour or its replay at phone width, then step 1 still highlights
+  "+ New Session" on the empty Home, steps 6 and 7 highlight the Collection and History tabs in the new
+  bar with their tooltips on screen, and New starts the tour's session directly.
+
+**Total after round 1:** 69 + 9 = 78 acceptance criteria.

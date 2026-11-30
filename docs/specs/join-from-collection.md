@@ -4,6 +4,10 @@ Status: **ready to build.** The coordinating session reported on 2026-12-01 that
 spec approval for this feature. Branch `join-from-collection`, made from `finish-downloads-soa`
 at `2ddedab`. Size: **medium**. No schema change, no API change.
 
+**Owner feedback round 1 (2026-12-01):** the phone tab bar, the New menu and the rename to "New
+Collection" are in [section 13](#13-owner-feedback-round-1-2026-12-01), which wins where it differs
+from sections 1 to 12.
+
 ## 1. Summary
 
 A signed-in user who was sent an invite link in a chat, or a picture of its QR code, can now
@@ -1085,3 +1089,663 @@ None block the build. The owner may want to look at these defaults during review
    (A7 as written).
 3. **S6**: inverted (light-on-dark) QR codes aren't scanned. Hati's never are.
 4. **A26**: v3 note now; it moves to v4 if v3 reaches uat first.
+
+## 13. Owner feedback round 1 (2026-12-01)
+
+Status: **ready to build.** The owner pre-approved going straight to the build after this addendum.
+Built on `join-from-collection` at `811c2c2`. Size: **small to medium**. No schema, API or
+dependency change. Where this section differs from sections 1 to 12, it wins. Requirements delta:
+[`join-from-collection-requirements.md` section 10](join-from-collection-requirements.md).
+
+### 13.1 What changes
+
+The owner's brief (`giggly-leaping-anchor`, decisions settled):
+
+1. **Phone only:** the nav row becomes one full-width floating pill, **Home · Collection · History ·
+   New**, icon over label, with larger icons (Hati's own `HomeIcon`, `CollectionIcon`,
+   `HistoryIcon`). The active tab gets a grey rounded background with a green icon and label. New is
+   today's + (same element, same `id`, same `data-tour="new-session"`), moved into the pill, and
+   the separate floating circle goes away. While the menu is open, New's icon is × and its label
+   stays "New". The Collection count badge stays.
+2. **The phone New menu** becomes a card of two rows, each with a coloured icon, a bold title and a
+   muted subtitle: **Session** / "Log what everyone spent" (starts a new session) and **Collection**
+   / "Track a shared bill" (opens the paste/upload dialog).
+3. **Rename** "Join a session" to **"New Collection"**: desktop Collection's nav button is
+   "+ New Collection"; Home's empty-state second button is "+ New Collection"; the dialog is titled
+   "New Collection" with "Track a shared bill" under it; the What's new note is reworded.
+4. Desktop is otherwise unchanged. The session workspace's tab bar (Expenses · Breakdown ·
+   Summary) is unchanged at both widths.
+
+Behaviour doesn't change: when the menu opens (`plusOpensMenu`), what each item does, focus
+return, close rules, the tour skipping the menu, and the dialog's behaviour all stay as built.
+
+### 13.2 Assumptions (defaults chosen here)
+
+- **R1 No New item on an empty Home**, as today's + (`showNewSession`). On an empty Home the pill
+  shows three tabs at a third each, and the empty state carries "+ New Session" (the tour's
+  `new-session` target for a first-run account) and "+ New Collection". Showing New there too would
+  mount `new-session` twice. Switching to Collection or History adds New and the tabs narrow from a
+  third to a quarter. This is the same rule the floating + follows today.
+- **R2 The session tab bar keeps its current pill.** `SessionTabs` shares `NavTabs.module.css`, so
+  every new rule is scoped to a new `.bar` class that only `NavTabs` puts on its row.
+- **R3 Colours** (Hati is dark-only, `tokens.css` `:root`):
+  - pill `--surface` with a `--border` edge, closest to the reference's near-page-colour pill;
+  - inactive icon and label `--text` (the reference's white; today's phone tabs are `--text2`);
+  - active background `--border2`, icon and label `--accent-text`. `--accent` on `--border2` is
+    about 3.4:1, under AA for 11px text; `--accent-text` is about 5.6:1.
+- **R4 Menu icon colours:** Session `--accent` (green, the colour of "+ New Session"), Collection
+  `--info` (blue), so the two rows read as different things. Subtitles are `--text2` (about 6.4:1
+  on `--surface`); `--text3` would be about 3.4:1.
+- **R5 Home's button keeps the "+":** "+ New Collection", the same label as desktop Collection's
+  button. It stays secondary (default variant, `lg`), which already sets it apart.
+- **R6 Accessible names.** New is announced "New session or collection" while it opens the menu,
+  and "New Session" otherwise (desktop Home, the tour, not ready), as today. Both start with the
+  visible "New". The menu is labelled "New". Each row is named by its title and described by its
+  subtitle.
+- **R7 Code names stay.** `JoinSessionDialog`, `PlusMenu`, `joinOffered`, `openJoin`, and the ids
+  `nav-join`, `home-join`, `join-session-title`, `join-session-link`, `plus-menu` and
+  `new-session-plus` aren't renamed. User-facing text and the comments that name the control by its
+  label change.
+- **R8 The dialog keeps its hint line.** "Track a shared bill" goes between the title and
+  "Paste the invite link you were sent, or upload a picture of its QR code.", which still says what
+  to do.
+- **R9 No animation** for the + / × swap. Under `prefers-reduced-motion` there's nothing to turn
+  off.
+- **R10 `Button`'s `fab` prop is removed.** The + was its only user, and it no longer floats on
+  its own. Its CSS is removed with it (orphans this change creates).
+- **R11 `PlusMenu` moves out of the nav row** to just after `NavTabs` (13.4). The row becomes a
+  fixed element, so it is its own stacking context. Inside it, the backdrop (z 19) would cover the
+  tabs it has to leave tappable.
+
+### 13.3 Layers touched
+
+| Layer | File | Change |
+|---|---|---|
+| Icons | `src/components/shared/icons.tsx` | New `SessionIcon`. The doc comment's list gains "the New menu's rows". |
+| UI | `src/components/layout/NavTabs.tsx` | Row gets `styles.bar`. `actions` comment reworded. |
+| UI | `src/components/layout/NavTabs.module.css` | New `.bar` block (phone), `.newItem` / `.newWide` / `.newShort`, desktop hide for `.newShort`. Nothing existing edited. |
+| UI | `src/components/layout/PlusMenu.tsx` | Rows with icon, title and subtitle; menu label "New"; doc comment. Behaviour code untouched. |
+| UI | `src/components/layout/PlusMenu.module.css` | `.menu` and `.item` restyled as a card; new `.icon`, `.session`, `.collection`, `.text`, `.title`, `.subtitle`. |
+| UI | `src/App.tsx` | The + loses `fab`, gains `navStyles.newItem`, icon swap, two labels and a new `aria-label`; `PlusMenu` moves after `NavTabs`; desktop button label; comments. |
+| UI | `src/components/shared/Button.tsx`, `Button.module.css` | Remove `fab` (prop, doc, class, both `.fab` media blocks). |
+| UI | `src/components/layout/PageShell.module.css` | Phone bottom clearance 96px to 104px. |
+| UI | `src/components/home/DevToolsLauncher.module.css` | Phone panel clearance 84px to 96px (dev only). |
+| UI | `src/components/join/JoinSessionDialog.tsx` + `.module.css` | Title "New Collection", subtitle, doc comment. |
+| UI | `src/pages/HomePage.tsx` | Button label "+ New Collection", prop comment. |
+| Lib | `src/lib/whatsNew.ts` | The v3 note's title and body. |
+| Lib | `src/lib/joinedSessions.ts`, `src/lib/joinInput.ts` | Comment only: "Join a session" becomes "New Collection". |
+| Tests | see 13.10 | |
+| Types, schema, API, PDF, tour code | | **None.** |
+
+Reused: `HomeIcon`, `CollectionIcon`, `HistoryIcon`, `PlusIcon`, `CloseIcon`; `NavTabs`'
+`.tabIcon` (already hidden at 641px and up) and `.tabLabel`; the `button.<class>` specificity trick
+from `App.module.css`; the cross-module import precedent (`SessionTabs` imports
+`NavTabs.module.css`, `JoinSessionDialog` imports `ConfirmDialog.module.css`); `PlusMenu`'s whole
+behaviour (focus, keys, `leave`, backdrop).
+
+### 13.4 The bar's markup
+
+**How New gets inside the pill.** `NavTabs` keeps its markup: `<div class="row">`, then
+`<nav role="tablist">` with the three tabs, then `{actions}`. At phone width the **row** becomes the
+pill, and the `<nav>` inside it is flattened, so the tabs and the `actions` button sit side by side
+in one pill. New therefore stays outside the tablist (a menu button isn't a tab) and stays the
+same mounted element in the same place in the tree. The desktop nav slot is **untouched**: `.bar`
+has no rules at 641px and up, and the `+` keeps `phoneOnly` and its desktop label.
+
+`NavTabs.tsx`, only this line changes:
+
+```tsx
+<div className={`${styles.row} ${styles.bar}`}>
+```
+
+and the `actions` comment becomes:
+
+```ts
+/** The nav slot's controls: New (the "+ New Session" button on desktop) and "+ New Collection".
+    At phone width the row is the tab bar and New is its last item. */
+```
+
+**`App.tsx`.** Add `CloseIcon` to the icons import, and
+`import navStyles from './components/layout/NavTabs.module.css';`. The `nav` constant becomes a
+fragment, with `PlusMenu` after `NavTabs` (R11) and its props and handlers exactly as today:
+
+```tsx
+const nav = !TOP_LEVEL.has(screen.kind) ? null : (
+  <>
+    <NavTabs
+      active={screen.kind as TabId}
+      onChange={(tab) => setScreen({ kind: tab })}
+      counts={{ collection: waitingCount }}
+      actions={
+        <>
+          {showNewSession && (
+            // One mounted element at every width, so the tour's new-session target is never
+            // remounted or duplicated: "+ New Session" on desktop Home (hidden by CSS on desktop
+            // Collection and History), and the tab bar's last item, New, on a phone.
+            <Button
+              variant="primary"
+              id={PLUS_ID}
+              className={`${navStyles.newItem} ${screen.kind === 'home' ? '' : styles.phoneOnly}`}
+              aria-label={plusOpensMenu ? 'New session or collection' : 'New Session'}
+              aria-haspopup={plusOpensMenu ? 'menu' : undefined}
+              aria-expanded={plusOpensMenu ? plusMenu !== null : undefined}
+              aria-controls={plusMenu !== null ? 'plus-menu' : undefined}
+              data-tour="new-session"
+              onClick={
+                plusOpensMenu
+                  ? () => setPlusMenu((m) => (m === null ? screen.kind : null))
+                  : newSession
+              }
+            >
+              {/* The icons show only on a phone (.tabIcon); × while the menu is open. */}
+              {plusMenu !== null ? (
+                <CloseIcon className={navStyles.tabIcon} />
+              ) : (
+                <PlusIcon className={navStyles.tabIcon} />
+              )}
+              <span className={navStyles.newWide}>+ New Session</span>
+              <span className={navStyles.newShort}>New</span>
+            </Button>
+          )}
+          {screen.kind === 'collection' && joinAvailable && (
+            <Button
+              variant="primary"
+              id={NAV_JOIN_ID}
+              className={styles.desktopOnly}
+              onClick={() => openJoin(NAV_JOIN_ID)}
+            >
+              + New Collection
+            </Button>
+          )}
+        </>
+      }
+    />
+    {/* After the tab bar, not inside it: on a phone the bar is a fixed stacking context, and inside
+        it the menu's backdrop would sit over the tabs it must leave tappable. */}
+    {plusMenu !== null && <PlusMenu … as today … />}
+  </>
+);
+```
+
+- `fab` is gone from the +. On desktop, `.fab svg { display: none }` did one job, hiding the icon;
+  `.tabIcon`'s existing `@media (min-width: 641px) { display: none }` now does it.
+- `PageShell` renders `{nav}` as is, so a fragment needs no change there.
+- Comments in `App.tsx` that call the control "Join a session" (the `PLUS_ID` block, `join.returnTo`,
+  `joinPaste`, `closeJoin`'s line, `focusAfterJoin`) say "New Collection" instead.
+
+**`Button.tsx` / `Button.module.css` (R10).** Remove the `fab` prop with its doc comment, the
+`fab = false` default, the `fab ? styles.fab : ''` entry, and in the CSS the comment and both
+media blocks from `/* The fab variant` to the end of the `.fab svg` rule (today's lines 108 to 138).
+
+### 13.5 The bar's CSS (`NavTabs.module.css`)
+
+Append at the **end** of the file, after the count's phone block. All `.bar` / `.newItem` /
+`.newWide` rules sit inside `@media (max-width: 640px)`; the only rule outside it is the desktop
+hide for `.newShort`.
+
+```css
+/* "New" is the tab bar's label for the nav slot's New Session button; desktop shows the button's
+   own "+ New Session". */
+@media (min-width: 641px) {
+  .newShort {
+    display: none;
+  }
+}
+
+/* The phone tab bar (NavTabs only; SessionTabs keeps the pill above). The whole row becomes one
+   full-width floating pill: the three tabs, then the nav slot's New item, icon over label. The
+   .nav inside it is flattened rather than removed, so the tablist keeps its role and tabs, and New
+   stays outside it, the same mounted element as on desktop. Its top sits 88px above the bottom
+   edge (16px offset, 1px border, 6px padding, 58px items, 6px, 1px); PageShell's bottom padding
+   and PlusMenu's offset are set from that. */
+@media (max-width: 640px) {
+  .bar {
+    position: fixed;
+    left: calc(env(safe-area-inset-left) + 16px);
+    right: calc(env(safe-area-inset-right) + 16px);
+    bottom: calc(env(safe-area-inset-bottom) + 16px);
+    z-index: 20;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Three of the four shares: the tabs and New end up the same width. */
+  .bar .nav {
+    position: static;
+    z-index: auto;
+    flex: 3 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The tabs and New share one look. The element selector puts button.newItem above Button's
+     .btn and .primary, whichever stylesheet loads last. */
+  .bar .tab,
+  button.newItem {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 4px;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+
+  /* As a tab's hover (.tab:hover:not(.active)), over Button's own hover fills. */
+  button.newItem:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+  }
+
+  /* Grey rounded background, green icon and label. --accent-text rather than --accent, which is
+     under 4.5:1 on this grey at 11px. */
+  .bar .active {
+    background: var(--border2);
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+
+  /* Flat, as the reference; but never over the focus ring, which is also a box-shadow. */
+  .bar .active:not(:focus-visible) {
+    box-shadow: none;
+  }
+
+  .bar .tabIcon {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  .bar .tabLabel,
+  .bar .newShort {
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+
+  .bar .newWide {
+    display: none;
+  }
+
+  /* On the icon's top-right corner whatever the tab's width, rather than the tab's corner. */
+  .bar .count {
+    top: 4px;
+    right: auto;
+    left: calc(50% + 4px);
+  }
+}
+```
+
+Why each override is needed (so nothing is dropped as "redundant"):
+
+- `.bar .nav` resets today's phone `.nav` (fixed, left-anchored, pill, z 20) and the 480px
+  `.nav { width: 100% }`. At (0,2,0) it beats both (0,1,0) whatever their order.
+- `.bar .tab` beats the phone `.tab` (`padding: 8px 14px`, `min-height: 44px`) and the 480px
+  `.tab { padding: 7px 10px }`. `.tab:hover:not(.active)` (0,3,0) still gives tabs their hover.
+- `button.newItem` (0,1,1) beats `.btn`, `.primary` and `.btn`'s phone `min-height: 38px`, all
+  (0,1,0). Button's hovers, `.btn:hover:not(:disabled)` and `.primary:hover:not(:disabled)`, are
+  (0,3,0), so New needs its own (0,3,1) hover. `.btn:active`'s 0.98 press scale is left alone.
+- `.bar .active` restates `font-weight: 500` because `.bar .tab` (0,2,0) sets 400 over the
+  desktop `.active` (0,1,0).
+- No `box-shadow` reset on `button.newItem`. Nothing on it has a shadow once `fab` is gone, and a
+  reset would fight `button:focus-visible`'s ring in `global.css`.
+- `.bar .count` beats the phone `.count` (`top: 2px; right: 6px`). At 360px a tab is about 77px
+  wide, so a "99+" badge (about 28px from 50% + 4px) stays inside it.
+
+**Fit at 360px.** Inside the pill: 360 − 32 − 2 − 12 = 314px. The nav takes (314 − 2) x 3/4 =
+234px, so about 76.7px per tab, and New takes 78px. "Collection" at 11px is about 57px plus 8px of
+padding. At 320px a tab is about 66.7px, which still fits.
+
+**Clearance.** In `PageShell.module.css`'s phone block, `padding-bottom: calc(96px + …)` becomes
+`calc(104px + env(safe-area-inset-bottom))`, 16px clear above the bar's 88px. Its comment says "the
+floating tab bar", which is still right. Session screens get 8px more bottom space, which is harmless.
+In `DevToolsLauncher.module.css`'s phone block, `84px` becomes `96px` (88px plus an 8px gap), and
+its comment reads "Clear of the tab bar (16px gap + 72px bar + 8px)". `.panel`'s z-index comment
+("below the nav pill and New Session button (20)") becomes "below the tab bar (20)".
+
+### 13.6 The New menu (`PlusMenu.tsx` / `.module.css`)
+
+**Markup.** Only the menu's label and the two buttons' contents change; the backdrop, refs,
+`keys`, `leave`, the focus effect and the props are exactly as built.
+
+```tsx
+import { CollectionIcon, SessionIcon } from '../shared/icons';
+…
+<div id="plus-menu" ref={menuRef} role="menu" aria-label="New" className={styles.menu}
+     onKeyDown={keys} onBlur={leave}>
+  <button
+    type="button"
+    role="menuitem"
+    tabIndex={-1}
+    className={styles.item}
+    aria-labelledby="plus-menu-session"
+    aria-describedby="plus-menu-session-note"
+    onClick={onNew}
+  >
+    <SessionIcon className={`${styles.icon} ${styles.session}`} />
+    <span className={styles.text}>
+      <span id="plus-menu-session" className={styles.title}>Session</span>
+      <span id="plus-menu-session-note" className={styles.subtitle}>Log what everyone spent</span>
+    </span>
+  </button>
+  <button
+    type="button"
+    role="menuitem"
+    tabIndex={-1}
+    className={styles.item}
+    aria-labelledby="plus-menu-collection"
+    aria-describedby="plus-menu-collection-note"
+    onClick={onJoin}
+  >
+    <CollectionIcon className={`${styles.icon} ${styles.collection}`} />
+    <span className={styles.text}>
+      <span id="plus-menu-collection" className={styles.title}>Collection</span>
+      <span id="plus-menu-collection-note" className={styles.subtitle}>Track a shared bill</span>
+    </span>
+  </button>
+</div>
+```
+
+The doc comment becomes: "What the phone's New opens: Session (a new session) or Collection (the
+New Collection dialog). A card above the tab bar's New item, with a backdrop that closes it. It is
+no tour target, because the tour's new-session target is New itself." The `onNew` / `onJoin` prop
+names stay (R7).
+
+**CSS.** Replace `.menu`, `.item` and `.item:hover, .item:focus-visible` inside the existing
+`@media (max-width: 640px)` block. `.backdrop` is unchanged.
+
+```css
+  /* A card above the tab bar, right-aligned with it and New: the bar's top is 88px above the bottom
+     edge (NavTabs.module.css), plus an 8px gap. */
+  .menu {
+    position: fixed;
+    right: calc(env(safe-area-inset-right) + 16px);
+    bottom: calc(env(safe-area-inset-bottom) + 96px);
+    z-index: 21;
+    display: flex;
+    flex-direction: column;
+    min-width: 228px;
+    max-width: calc(100vw - 32px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 64px;
+    padding: 12px;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  /* A thin divider between rows, inset to the rows' padding, drawn over a row's hover fill. */
+  .item + .item::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 12px;
+    right: 12px;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .item:hover,
+  .item:focus-visible {
+    background: var(--surface2);
+    outline: none;
+    box-shadow: none;
+  }
+
+  .icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
+
+  .session {
+    color: var(--accent);
+  }
+
+  .collection {
+    color: var(--info);
+  }
+
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  .subtitle {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text2);
+  }
+```
+
+- The card is about 142px tall (6 + 64 + 64 + 6 + 2). At 375 x 667 its top is at about 429px,
+  clear of the dev tools icon (313px to 353px). At 360 x 740 it's lower still. Below about 600px of
+  height the card can cover the dev-only icon. It's above it (z 21 against 15), so nothing breaks.
+- `.item:focus-visible` (0,2,0) beats `global.css`'s `button:focus-visible` (0,1,1). The focused
+  row shows the `--surface2` fill instead of the ring, as built.
+- The `.icon` class name is local to this module (it isn't `Button.module.css`'s `.icon`).
+
+### 13.7 The icons (`icons.tsx`)
+
+- **New: `SessionIcon`.** Two people, in the file's 24px line style (`Icon`, stroke 1.8,
+  `currentColor`), placed after `CollectionIcon`:
+
+  ```tsx
+  /** Two people: a session, everything a group spent together. */
+  export function SessionIcon(props: Props) {
+    return (
+      <Icon {...props}>
+        <circle cx="9" cy="8" r="3.25" />
+        <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+        <path d="M15.5 4.9a3.25 3.25 0 0 1 0 6.2" />
+        <path d="M17 13.7a5.5 5.5 0 0 1 3.5 5.3" />
+      </Icon>
+    );
+  }
+  ```
+
+  The developer may adjust coordinates by eye, keeping the 24-unit box, the stroke and the shape
+  (one whole person, one partly behind).
+- **Reused: `CollectionIcon`** (the receipt with a tick) for the Collection row, and `PlusIcon` /
+  `CloseIcon` for New.
+- The file's doc comment list gains "the New menu's rows".
+
+### 13.8 Strings
+
+| Where | Before | After |
+|---|---|---|
+| Desktop Collection nav button (`App.tsx`) | `Join a session` | `+ New Collection` |
+| New's `aria-label` when it opens the menu (`App.tsx`) | `New or join a session` | `New session or collection` |
+| New's phone label (`App.tsx`, new span) | (none; icon only) | `New` |
+| Menu `aria-label` (`PlusMenu.tsx`) | `New or join a session` | `New` |
+| Menu row 1 (`PlusMenu.tsx`) | `New session` | title `Session`, subtitle `Log what everyone spent` |
+| Menu row 2 (`PlusMenu.tsx`) | `Join a session` | title `Collection`, subtitle `Track a shared bill` |
+| Home empty state second button (`HomePage.tsx`) | `Join a session` | `+ New Collection` |
+| Dialog title (`JoinSessionDialog.tsx`) | `Join a session` | `New Collection` |
+| Dialog subtitle (`JoinSessionDialog.tsx`, new) | (none) | `Track a shared bill` |
+| What's new title (`whatsNew.ts`) | `Join a session.` | `New Collection.` |
+| What's new body (`whatsNew.ts`) | `Got an invite link or a picture of its QR? On a computer, click Join a session in Collection. On a phone, tap + and choose Join a session. Then paste the link or upload the picture.` | `Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.` |
+
+Unchanged: "+ New Session" (desktop Home and Home's empty state), New's `aria-label`
+"New Session" when it doesn't open the menu, the dialog's hint, "Invite link", "Upload QR image",
+Cancel, Continue, every `JOIN_INPUT_MESSAGES` text, and Collection's empty-state copy.
+
+**Dialog subtitle.** In `JoinSessionDialog.tsx`, directly after the `</h2>`:
+
+```tsx
+<p className={styles.subtitle}>Track a shared bill</p>
+```
+
+and in `JoinSessionDialog.module.css`, after `.title:focus`:
+
+```css
+/* Under the title, closer to it than the body's 8px gap, so it reads as the title's second line. */
+.subtitle {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text2);
+}
+```
+
+The dialog stays labelled by its title only. The doc comment's opening `"Join a session":` becomes
+`"New Collection":`.
+
+**Comments only.** Where a comment names the control "Join a session", it says "New Collection":
+`App.tsx` (13.4), `HomePage.tsx` (the `onJoinSession` prop comment), `NavTabs.tsx` (13.4),
+`joinedSessions.ts` (`joinOffered`'s doc comment) and `joinInput.ts` (`JOIN_INPUT_MESSAGES`'s
+doc comment).
+
+### 13.9 Onboarding tour impact
+
+- **`data-tour="new-session"`** stays on the same two elements: New (the same `<Button>` in
+  `App.tsx`, same `id`, same place in the tree, now laid out inside the pill) and Home's
+  empty-state "+ New Session". It's still declared once in each file, never duplicated (R1), and
+  never mounted twice at once.
+- **`nav-home`, `nav-collection`, `nav-history`** stay on the same tab buttons. Only their CSS
+  changes. Steps 6 and 7 (Collection, History) spotlight a tab in a taller, full-width bar. The tour
+  measures the target's rect, so this needs a check in the browser, not a code change.
+- No new `data-tour`. The menu, its rows, "+ New Collection" (both) and the dialog have none.
+- During the tour `plusOpensMenu` is false, so New runs `startSession(null)` and never shows ×
+  (`plusMenu` stays null).
+- Practice screens aren't `TOP_LEVEL`, so they have no bar. `PracticeExpenses` uses
+  `SessionTabs`, which no `.bar` rule touches (R2).
+- Run `steps.test.ts`, `targets.test.ts` and `guides/guides.test.ts`.
+
+### 13.10 Tests
+
+All static (Vitest, `renderToStaticMarkup` or source reads).
+
+| File | Change |
+|---|---|
+| `src/components/layout/PlusMenu.test.ts` (update) | `aria-label="New"`. Items via `/<button[^>]*role="menuitem"[\s\S]*?<\/button>/g`: exactly 2, each `tabindex="-1"`. Item 1 has `aria-labelledby="plus-menu-session"`, `aria-describedby="plus-menu-session-note"`, `>Session<` then `>Log what everyone spent<`, and an `<svg` with `aria-hidden="true"`. Item 2 likewise with `plus-menu-collection`, `>Collection<`, `>Track a shared bill<`. Item 1 comes before item 2. Backdrop and "no `data-tour`" cases kept. Rename the case "New session before Join a session" to "Session before Collection". |
+| `src/components/layout/NavTabs.test.ts` (extend) | New case, "keeps the tab bar's styles phone-only, so desktop is unchanged": read `NavTabs.module.css`, strip `/* … */` comments, cut out every balanced `@media (max-width: 640px) { … }` block (brace-depth scan), and expect the rest not to match `/\.bar\b/`, `/\.newItem\b/` or `/\.newWide\b/`. The existing cases pass unchanged; the row's class isn't asserted. |
+| `src/components/join/JoinSessionDialog.test.ts` (update) | Title regex becomes `/id="join-session-title"[^>]*>New Collection<\/h2>/`. New: `>Track a shared bill</p>` appears after `</h2>` and before the hint line. The rest is unchanged. |
+| `src/pages/HomePage.test.ts` (update) | Look for `+ New Collection` instead of `Join a session` (after "+ New Session", `id="home-join"`, no `data-tour`). Without `onJoinSession`: `not.toContain('New Collection')`. Rename the cases to match. |
+| `src/pages/CollectionPage.test.ts` (update) | `not.toContain('Join a session')` becomes `not.toContain('New Collection')` in both renders; the describe becomes "New Collection on Collection". The copy check is unchanged. |
+| `src/lib/whatsNew.test.ts` (update) | The note's `title` and `body` in the `toEqual` list (13.8). `latest` titles: `'Join a session.'` becomes `'New Collection.'`. |
+| `src/components/onboarding/dialogs.test.ts` (update) | In `v3`, `'Join a session.'` becomes `'New Collection.'`. Still eight notes. |
+| `src/components/onboarding/targets.test.ts` (wording) | The case name "is not declared by the + menu or the Join a session dialog" becomes "… the New menu or the New Collection dialog". The assertions are unchanged and must pass: App.tsx and HomePage.tsx 1 each, nowhere else. |
+| `steps.test.ts`, `guides/guides.test.ts`, `joinedCards.test.ts` | Run unchanged. `joinedCards.test.ts` reads `NavTabs.module.css` for the badge sweep. The new block adds no `rgba(255, 255, 255, x) 50%` gradient stop, so it still passes. |
+
+Write the test changes first (they fail against the built code), then the code.
+
+**ui-ux-tester / owner checks** (360 x 740, 375 x 667, 1280 x 800; on the dev server):
+
+- The bar: one pill, 16px from the sides and the bottom (plus the safe area), four equal items, icons
+  24px, active tab grey with a green icon and label, labels on one line, and the badge on the
+  Collection icon's corner (seed a claim, or check with a count of 2 and 99+).
+- New: × while the menu is open and + otherwise, label "New"; the menu card above it, right-aligned,
+  at least 8px above the bar; two rows with dividers, coloured icons, titles and subtitles; each
+  row at least 38px tall.
+- Every built `PlusMenu` behaviour, rechecked (AC-5.4, AC-5.5, AC-5.8): second tap, outside tap,
+  tab tap, Escape, arrows, Tab, focus back on New, and widening past 640px.
+- The empty Home shows three tabs and both empty-state buttons (R1). Collection and History show
+  four items.
+- Page bottoms: the last card on Home, Collection and History scrolls fully clear of the bar.
+- Tour replay at 375: step 1 on the empty-state button; steps 6 and 7 spotlight the tabs in the
+  new bar with the tooltip on screen; New starts the tour's session directly.
+- Inside a session and in both practice guides: the session tab bar looks exactly as before.
+- Desktop at 1280: Home "+ New Session", Collection "+ New Collection", History nothing. The
+  dialog is titled "New Collection" with "Track a shared bill" under it. Nothing else differs from
+  `811c2c2`; compare screenshots.
+
+### 13.11 Risks
+
+| Risk | Guard |
+|---|---|
+| Button's own styles leak into New at phone width (green fill, 38px, hover) | `button.newItem` (0,1,1) and its own (0,3,1) hover, each reason listed in 13.5. Checked in the browser, including hover after a tap. |
+| The backdrop covers the tabs while the menu is open | `PlusMenu` renders outside the fixed bar (R11), so the z-order is as built: backdrop 19, bar 20, menu 21. |
+| The `.bar` rules change the session tab bar or desktop | Every rule is under `.bar` or a new class, and only `NavTabs` adds `.bar`. A new static test checks nothing `.bar` lives outside the phone block. Desktop screenshots are compared. |
+| The focus ring disappears on the active tab or on New | No `box-shadow` reset on New; the active tab's reset is `:not(:focus-visible)`. |
+| The taller bar hides page content or the tour tooltip | The bar's height is fixed at 72px by `min-height: 58px` and explicit line heights. PageShell is 104px. The tour replay is checked. |
+| The tab widths jump between an empty Home and the other tabs (R1) | Accepted, the same rule the + has today. It's listed for the owner (13.13). |
+| Removing `fab` breaks another caller | `fab` is used only in `App.tsx` (checked with grep at `811c2c2`); `tsc -b` would catch any other. |
+| Labels clip on a narrow phone | Measured: about 65px needed against 76.7px at 360px (66.7px at 320px). |
+
+**Effort: small to medium.** About 14 files, mostly CSS and strings, with no logic change.
+
+### 13.12 Tasks
+
+1. **Tests first** (13.10): update `PlusMenu.test.ts`, `JoinSessionDialog.test.ts`,
+   `HomePage.test.ts`, `CollectionPage.test.ts`, `whatsNew.test.ts`, `dialogs.test.ts` and the
+   `targets.test.ts` wording; add the `NavTabs.test.ts` CSS case → verify: `npm test` fails only
+   on the changed expectations.
+2. **Icons:** add `SessionIcon` and update the doc comment.
+3. **Strings:** `whatsNew.ts` note; `HomePage.tsx` label and comment; `JoinSessionDialog.tsx` title,
+   subtitle and comment, plus `.subtitle` CSS; the comment-only edits in `joinedSessions.ts` and
+   `joinInput.ts` → verify: the string tests pass.
+4. **`PlusMenu`:** markup and CSS (13.6) → verify: `PlusMenu.test.ts` passes.
+5. **`NavTabs`:** `styles.bar` on the row, the `actions` comment, and the CSS block at the end of
+   the file (13.5) → verify: `NavTabs.test.ts` passes.
+6. **`App.tsx`:** imports; the New button (no `fab`, `newItem`, icon swap, two spans,
+   `aria-label`); `PlusMenu` moved after `NavTabs`; "+ New Collection"; comments (13.4).
+7. **`Button`:** remove `fab` (prop, doc, class, CSS).
+8. **Clearances:** `PageShell.module.css` 104px; `DevToolsLauncher.module.css` 96px and comments.
+9. **Tour tests:** run `steps.test.ts`, `targets.test.ts` and `guides/guides.test.ts`.
+10. **Checks:** `npm run lint`, `npx tsc -b`, `npm test`, `npm run build`, with real results.
+11. **Browser** (the owner's `npm run dev:full` on :3000 is serving this worktree; Vite reloads,
+    don't restart it): at 360 x 740 and 375 x 667, measure the bar's top
+    (`getBoundingClientRect().top` should be the viewport height minus 88px), the menu bottom's gap to
+    it (at least 8px), the four item widths, and that "Collection" isn't clipped. Open the menu on
+    all three tabs, check × and the rows, and run the tour replay. At 1280, check the three tabs and
+    the dialog. Then hand the URL and branch to the owner.
+
+### 13.13 Decisions for the owner
+
+None block the build. Defaults the owner may want to look at during the check:
+
+1. **R1:** an empty Home's bar has three tabs (no New), because its empty state already holds
+   "+ New Session" and "+ New Collection", and the tour's target is there. The alternative, New
+   there too, would mean a second `new-session` target or moving the target between elements,
+   which the tour rule forbids.
+2. **R2:** the session screens' tab bar (Expenses · Breakdown · Summary) keeps its current look. It
+   could follow the new bar in a later round.
+3. **R3 / R4 colours:** a lighter green (`--accent-text`) for the active tab, for contrast; green
+   and blue row icons in the menu.
+4. **R5:** Home's secondary button reads "+ New Collection", with the "+".
