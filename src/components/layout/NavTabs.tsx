@@ -14,7 +14,7 @@ const TABS: { id: TabId; label: string; Icon: ComponentType<{ className?: string
 type Props = {
   active: TabId;
   onChange: (tab: TabId) => void;
-  /** Right-hand side of the nav row — the New Session action. */
+  /** Right-hand side of the nav row — the nav slot's controls: New Session and Join a session. */
   actions?: ReactNode;
   /** A small count on a tab, such as the payments waiting for this account's answer on Collection. */
   counts?: Partial<Record<TabId, number>>;

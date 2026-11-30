@@ -31,3 +31,18 @@
     animation: none;
   }
 }
+
+/* The nav slot by width. The + stays one mounted element at every width and is only hidden, so the
+   tour's new-session target is never remounted or duplicated. The element selector keeps these
+   above Button's own `display: inline-flex`, whichever stylesheet loads last. */
+@media (min-width: 641px) {
+  button.phoneOnly {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  button.desktopOnly {
+    display: none;
+  }
+}

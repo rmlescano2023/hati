@@ -21,3 +21,9 @@
 .empty > button {
   margin-top: 1rem;
 }
+
+/* A second action sits just under the first, rather than a full section's gap away. The column's
+   4px gap is already between them, so this brings the two to 8px apart. */
+.empty > button + button {
+  margin-top: 4px;
+}
