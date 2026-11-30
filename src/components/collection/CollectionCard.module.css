@@ -245,29 +245,43 @@
   border-top: 1px solid var(--border);
 }
 
-/* Mark all on the left and Share on the right of one row (round 3). */
-.withShare {
+/* An open card's actions in one row: Mark all as paid, View details, Download SOA and Share with
+   members, each a quarter of the row. Fewer buttons keep that width and are centred as a group.
+   A message from Download SOA takes a line of its own under them (finish-downloads-soa item 3). */
+.actionsRow {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  justify-content: center;
   gap: 8px;
 }
 
-.share {
-  margin-left: auto;
+.actionsRow > button {
+  flex: 0 0 calc((100% - 3 * 8px) / 4);
+  min-width: 0;
+  /* Button keeps a label on one line everywhere else. Here the width is fixed, so a long label
+     wraps inside it rather than overflowing (A20). */
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
 }
 
-/* Share alone, at the right of its own row, with the rule Mark all's row would have drawn. */
-.shareRow {
-  display: flex;
-  justify-content: flex-end;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.markAll + .shareRow {
+/* Under another divider, such as Undo "Already settled", the row doesn't draw a second one. */
+.markAll + .actionsRow {
   padding-top: 0;
   border-top: none;
+}
+
+/* What became of the SOA finishing started, on a Needs setup card (A16). */
+.finishNote {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warn-text);
+  overflow-wrap: anywhere;
+}
+
+.finishError {
+  font-size: 12px;
+  color: var(--danger-text);
 }
 
 /* One claim the organizer decides for someone with no account: text on the left, actions at the end. */
@@ -381,15 +395,10 @@
     min-height: 44px;
   }
 
-  /* Both share the row when they fit, and stack full width when they don't. */
-  .withShare > button,
-  .shareRow > button {
-    flex: 1 1 auto;
+  /* Two equal columns: 2×2 for four, 2 + 1 centred for three, one row of two for two. */
+  .actionsRow > button {
+    flex-basis: calc((100% - 8px) / 2);
     min-height: 44px;
-  }
-
-  .share {
-    margin-left: 0;
   }
 }
 
@@ -403,7 +412,7 @@
   }
 }
 
-/* View details and Download SOA, the open card's last row (PR 4). */
+/* View details on a Needs setup card, in a row of its own. */
 .detailsRow {
   display: flex;
   flex-wrap: wrap;
@@ -413,14 +422,8 @@
   border-top: 1px solid var(--border);
 }
 
-.markAll + .detailsRow,
-.shareRow + .detailsRow {
-  padding-top: 0;
-  border-top: none;
-}
-
 @media (max-width: 640px) {
-  /* The two share the width, as LineRow's buttons do (EH-14). */
+  /* Full width on a phone. */
   .detailsRow > * {
     flex: 1 1 auto;
   }
