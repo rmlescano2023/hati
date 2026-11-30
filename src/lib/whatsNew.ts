@@ -26,6 +26,11 @@ export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = [
     body: "Collection now shows only what's still being paid; settled sessions are in History.",
   },
   {
+    version: 3,
+    title: 'Join a session.',
+    body: 'Got an invite link or a picture of its QR? On a computer, click Join a session in Collection. On a phone, tap + and choose Join a session. Then paste the link or upload the picture.',
+  },
+  {
     version: 2,
     title: 'Receipts, item by item.',
     body: "In Custom Amounts, type a receipt the way it's printed: what each person had, dishes people shared, discounts like PWD or senior, and service charges. Hati works out each person's share.",

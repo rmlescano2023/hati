@@ -13,13 +13,7 @@ export function scanSize(width: number, height: number): { width: number; height
 }
 
 export type JoinInputMessage =
-  | 'notInviteLink'
-  | 'noQr'
-  | 'notInviteQr'
-  | 'badImage'
-  | 'tooLarge'
-  | 'readerFailed'
-  | 'reading';
+  'notInviteLink' | 'noQr' | 'notInviteQr' | 'badImage' | 'tooLarge' | 'readerFailed' | 'reading';
 
 /** What "Join a session" says under its field. `reading` is a status; the rest are errors. */
 export const JOIN_INPUT_MESSAGES: Record<JoinInputMessage, string> = {
