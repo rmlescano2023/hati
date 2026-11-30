@@ -10,6 +10,10 @@ analyst's. There are no open questions left. Branch `join-from-collection`, made
 "Join a session" to "New Collection" and redesigns the phone tab bar and its menu. It supersedes the ACs
 it lists.
 
+**Owner feedback round 2 (2026-12-01):** [section 11](#11-owner-feedback-round-2-2026-12-01) takes
+"+ New Collection" out of Home's empty state and puts it in Collection's. It supersedes AC-1.6, AC-5.11
+and the A10 text where it says Collection's empty state has no button.
+
 ## 0. Owner decisions after intake (2026-12-01)
 
 - **7. Where "Join a session" lives (replaces the in-page Collection button).** In the owner's words: "in
@@ -697,3 +701,40 @@ Where this section differs from sections 0 to 9, it wins.
   bar with their tooltips on screen, and New starts the tour's session directly.
 
 **Total after round 1:** 69 + 9 = 78 acceptance criteria.
+
+## 11. Owner feedback round 2 (2026-12-01)
+
+The owner's words: "remove the + New Collection in the Home tab if it is empty. If the Collection tab
+is empty, put the New Collection in the middle too just like how it is in an empty Home tab."
+
+**Supersedes:** AC-1.6 and AC-5.11 (including their round 1 wording) lose "+ New Collection" from
+Home's empty state; A10 no longer holds for "Nothing to collect yet". An empty Home shows "+ New Session"
+only, at both widths.
+
+- **AC-9.1** Given an empty Home, at either width, then the empty state shows "+ New Session" only, and
+  there is no "+ New Collection" and no `home-join` anywhere on Home.
+- **AC-9.2** Given an empty Collection with no finished session at all ("Nothing to collect yet"), when
+  joining is offered, then a centred "+ New Collection" button sits under its text, in the same primary,
+  large style as Home's "+ New Session". It opens the same New Collection dialog as the nav button and
+  the phone menu's row.
+- **AC-9.3** Given that dialog, or a join flow it started, ends without landing on a session, then
+  focus goes back to the empty-state button (`collection-join`).
+- **AC-9.4** Given desktop and an empty Collection ("Nothing to collect yet"), then the nav slot's
+  "+ New Collection" is hidden, so there is one button on screen, as Home's nav "+ New Session" is hidden
+  while Home is empty. It is back as soon as a finished session exists, and while "All settled" shows
+  (that empty state has no button).
+- **AC-9.5** Given a phone and an empty Collection, then the tab bar keeps New, whose menu offers
+  Session and Collection, and the empty-state button shows as well.
+- **AC-9.6** Given the first-run tour or its replay, the profile or sessions still loading or failed, or
+  a practice or guide screen, then the empty-state button is not shown, exactly when the nav button isn't
+  (`joinOffered`).
+- **AC-9.7** Given the button, then it carries no `data-tour`, and Collection's guide practice screens
+  show no change.
+- **AC-9.8** Given the empty-state text, then it stays "Finish a session, or join one you were invited
+  to, and it will show up here." (A11); it still reads right beside the button.
+
+**Developer assumption (R6):** on a phone, an empty Collection shows New in the bar and the
+empty-state button too, because New also offers Session. Hiding the bar's New there would remove that
+way to start a session.
+
+**Total after round 2:** 78 + 8 = 86 acceptance criteria.

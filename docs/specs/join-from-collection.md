@@ -8,6 +8,10 @@ at `2ddedab`. Size: **medium**. No schema change, no API change.
 Collection" are in [section 13](#13-owner-feedback-round-1-2026-12-01), which wins where it differs
 from sections 1 to 12.
 
+**Owner feedback round 2 (2026-12-01):** moving "+ New Collection" from Home's empty state to
+Collection's is in [section 14](#14-owner-feedback-round-2-2026-12-01), which wins over 6.7, 6.8 and
+the Home test rows.
+
 ## 1. Summary
 
 A signed-in user who was sent an invite link in a chat, or a picture of its QR code, can now
@@ -1749,3 +1753,39 @@ None block the build. Defaults the owner may want to look at during the check:
 3. **R3 / R4 colours:** a lighter green (`--accent-text`) for the active tab, for contrast; green
    and blue row icons in the menu.
 4. **R5:** Home's secondary button reads "+ New Collection", with the "+".
+
+
+## 14. Owner feedback round 2 (2026-12-01)
+
+Requirements: section 11 of [`join-from-collection-requirements.md`](join-from-collection-requirements.md)
+(AC-9.1 to AC-9.8). It supersedes AC-1.6 and AC-5.11, and 6.7 and 6.8 above.
+
+### 14.1 What changes
+
+- **Home's empty state** keeps only "+ New Session" (`data-tour="new-session"` untouched). Gone: the
+  `onJoinSession` prop on `HomePage`, `HOME_JOIN_ID` (`home-join`) in `App.tsx`, and the
+  `.empty > button + button` rule in `EmptyState.module.css`, which only the pair of buttons needed.
+- **Collection's "Nothing to collect yet"** gets a `+ New Collection` child in its `EmptyState`:
+  `<Button variant="primary" size="lg" id="collection-join">`, the same as Home's "+ New Session"
+  minus the tour tag. `CollectionPage` takes `onJoin?: () => void`; `App` passes
+  `joinAvailable ? () => openJoin(COLLECTION_JOIN_ID) : undefined`, so it is absent during the tour,
+  before sessions and the profile load, and in practice screens. `PracticeCollection` passes none, so
+  the guide's practice screen is unchanged.
+- **Focus:** `COLLECTION_JOIN_ID = 'collection-join'` joins the `JoinOpener` ids, so the existing
+  `focusAfterJoin` effect returns focus to it.
+- **Desktop nav slot:** `App` computes `collectionIsEmpty = showsEmptyState(sync.loaded, closed
+  sessions)` and the nav "+ New Collection" renders only when `!collectionIsEmpty`. Every finished
+  session is a card in one of Collection's three groups, so "Nothing to collect yet" shows exactly
+  when there is no finished session; "All settled" keeps the nav button because it has none of its
+  own.
+- **Phone:** unchanged. The bar keeps New on an empty Collection (developer assumption R6, requirements
+  section 11).
+- **Copy:** the empty-state text is unchanged.
+
+### 14.2 Tests
+
+- `HomePage.test.ts`: the empty state holds "+ New Session" once with `data-tour="new-session"`, and no
+  "New Collection" or `home-join`.
+- `CollectionPage.test.ts`: with `onJoin` and no sessions, one "+ New Collection" after the title, with
+  `id="collection-join"` and no `data-tour`; without `onJoin`, none; with cards, none.
+- `steps.test.ts`, `targets.test.ts` and `guides/guides.test.ts` run unchanged.
