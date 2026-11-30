@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PDF_HEADING_WORD_MAX, breakLongWords, printableSessionName, soaFileName } from './soaName';
+import {
+  PDF_HEADING_WORD_MAX,
+  breakLongWords,
+  printableSessionName,
+  qrFileName,
+  soaFileName,
+} from './soaName';
 
 const DAY = '2026-05-05';
 
@@ -49,6 +55,21 @@ describe('soaFileName', () => {
     expect(Array.from(slug).length).toBeLessThanOrEqual(40);
     expect(slug.endsWith('-')).toBe(false);
     expect(slug).toBe('a'.repeat(39));
+  });
+});
+
+describe('qrFileName', () => {
+  it('names the image after the session, cleaned as the SOA is', () => {
+    expect(qrFileName('Bali Trip', DAY)).toBe('Hati-QR-Bali-Trip.png');
+    expect(qrFileName('Dinner: 5/6?', DAY)).toBe('Hati-QR-Dinner-5-6.png');
+  });
+
+  it('uses the date for an unnamed session', () => {
+    expect(qrFileName(null, DAY)).toBe(`Hati-QR-${DAY}.png`);
+  });
+
+  it('uses the date when nothing usable is left of the name', () => {
+    expect(qrFileName('🍻🍻', DAY)).toBe(`Hati-QR-${DAY}.png`);
   });
 });
 

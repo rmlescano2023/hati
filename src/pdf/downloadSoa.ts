@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
+import { downloadBlob } from '../lib/downloadBlob';
 import { todayIso } from '../lib/format';
 import { soaFileName } from '../lib/soaName';
 import type { PurchaseRecord } from '../types';
@@ -15,7 +16,7 @@ type Args = {
   fileNameSuffix?: string;
   /** The session's name, for the page-1 heading and the file name; null when unnamed. */
   name: string | null;
-  /** The organizer's invite link; only History passes it, for a finished session. */
+  /** The organizer's invite link, for the QR and link block; only the organizer's export of a finished session passes it. */
   inviteUrl?: string;
 };
 
@@ -61,13 +62,5 @@ export async function downloadSoa({
     resetFailedPdfFonts();
     throw err;
   }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = soaFileName(name, fileNameSuffix || todayIso());
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Give the browser a moment to start the download before releasing the blob.
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  downloadBlob(blob, soaFileName(name, fileNameSuffix || todayIso()));
 }
