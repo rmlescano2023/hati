@@ -98,7 +98,7 @@ export function JoinSessionDialog({ onInvite, onCancel }: Props) {
         </h2>
         <p className={styles.subtitle}>Track a shared bill</p>
         <p className={confirm.message}>
-          Paste the invite link you were sent, or upload a picture of its QR code.
+          Paste the invite link you were sent, or upload the QR code.
         </p>
         <div className={styles.field}>
           <label htmlFor="join-session-link" className={styles.label}>

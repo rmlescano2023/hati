@@ -1880,3 +1880,23 @@ The owner, about the same active tab: "reduce the opacity a little." Only the ti
 - **Fallback value:** the exact mix is (40.5, 65.25, 58.75); the red channel is a half, so the fallback
   rounds it up to 41 (0x29). A browser that rounds it down would differ by one level in one channel.
 - **Test:** `NavTabs.test.ts` pins the new fallback and the 25% line.
+
+## 15d. Owner feedback round 7 (2026-12-01)
+
+The owner, about the New Collection dialog: highlight the title, and shorten the hint line. Only
+`JoinSessionDialog.tsx` and its `.module.css` change.
+
+| | Round 6 | Now |
+|---|---|---|
+| Title colour | `--text` | `--accent-text` (#7fd3a8), as `.sharer` in `JoinFlow.module.css` |
+| Title size and weight | 16px, 600 | 18px, 600 (the weight `.sharer` uses) |
+| "Track a shared bill" | `--text2` | unchanged |
+| Hint line | "Paste the invite link you were sent, or upload a picture of its QR code." | "Paste the invite link you were sent, or upload the QR code." |
+
+- **Contrast** (WCAG, `--accent-text` against the dialog's `--surface`, #1c1f25): **9.26:1**, above 4.5:1.
+- **Focus:** the title stays focusable (`tabindex="-1"`, focused on a phone). It has no focus ring
+  today (`.title:focus { outline: none; }`, since it isn't a control), and that doesn't change.
+- **The new hint line replaces the old one** wherever this spec quotes it (the dialog mock-up in
+  section 6 and R8 in section 13.2) and the requirements line in `join-from-collection-requirements.md`,
+  which are left as written when they were first drafted.
+- **Test:** `JoinSessionDialog.test.ts` pins the new hint line and the title's colour, size and weight.

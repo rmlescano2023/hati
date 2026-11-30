@@ -23,6 +23,18 @@ describe('JoinSessionDialog markup', () => {
     expect(markup).toMatch(/id="join-session-title"[^>]*>New Collection<\/h2>/);
   });
 
+  it('highlights the title as the join prompt does the sharer, and keeps the subtitle grey', () => {
+    const css = readFileSync(resolve(__dirname, 'JoinSessionDialog.module.css'), 'utf8');
+    const rule = (name: string) =>
+      new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    expect(rule('title')).toContain('color: var(--accent-text);');
+    expect(rule('title')).toContain('font-weight: 600;');
+    expect(rule('title')).toContain('font-size: 18px;');
+    expect(rule('subtitle')).toContain('color: var(--text2);');
+    const joinFlow = readFileSync(resolve(__dirname, 'JoinFlow.module.css'), 'utf8');
+    expect(/\.sharer\s*\{([^}]*)\}/.exec(joinFlow)?.[1]).toContain('color: var(--accent-text);');
+  });
+
   it('puts "Track a shared bill" under the title and above the hint', () => {
     const sub = markup.indexOf('>Track a shared bill</p>');
     expect(sub).toBeGreaterThan(markup.indexOf('</h2>'));
@@ -30,9 +42,7 @@ describe('JoinSessionDialog markup', () => {
   });
 
   it('explains the two ways in, and labels the field', () => {
-    expect(markup).toContain(
-      'Paste the invite link you were sent, or upload a picture of its QR code.',
-    );
+    expect(markup).toContain('Paste the invite link you were sent, or upload the QR code.');
     expect(markup).toMatch(/<label for="join-session-link"[^>]*>Invite link<\/label>/);
     expect(tagWith('id="join-session-link"')).toContain('<input');
   });

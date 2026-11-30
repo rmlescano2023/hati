@@ -1,3 +1,12 @@
+/* The title in the accent colour, larger and bold, as the sharer's name in the join prompt
+   (.sharer in JoinFlow.module.css), so the two match (round 7). Weight as well as colour, so it
+   doesn't depend on colour alone. */
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
 /* The title takes focus on a phone, so the keyboard waits; it isn't a control, so no ring. */
 .title:focus {
   outline: none;
