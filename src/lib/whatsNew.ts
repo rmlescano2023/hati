@@ -83,3 +83,26 @@ export function whatsNewNotes(
   const earlier = notes.filter((n) => n.version > seen && n.version < current);
   return { latest, earlier, showMeHow: [...latest, ...earlier].some((n) => n.showMeHow === true) };
 }
+
+/** One "Preview What's new" choice: the seen version to preview as, and its label. */
+export type WhatsNewPreviewChoice = { seen: number; label: string };
+
+/**
+ * The dev preview's list of accounts to preview as: one that has seen nothing, then one that last saw
+ * each older release. It is built from the notes, so a release that adds notes and bumps the version
+ * gets its choice with no change to the dev tools. There is never a choice for the current release,
+ * because an account that has seen it gets nothing, and a note written ahead of the bump adds none.
+ * Only the dev panel uses it, so the production build drops it.
+ */
+export function whatsNewPreviewChoices(
+  notes: readonly WhatsNewNote[] = WHATS_NEW_NOTES,
+  current: number = WHATS_NEW_VERSION,
+): WhatsNewPreviewChoice[] {
+  const older = [...new Set(notes.map((n) => n.version))]
+    .filter((v) => v >= 1 && v < current)
+    .sort((a, b) => a - b);
+  return [
+    { seen: 0, label: 'Seen nothing' },
+    ...older.map((v) => ({ seen: v, label: `Seen v${v}` })),
+  ];
+}

@@ -8,7 +8,7 @@ type Props = {
  * Line icons for the tab bars, the New Session button, the rename pencils and
  * the account menu's Profile item, the direction arrows on Collection, the
  * remove control in Profile, the clear button inside the Expenses form's boxes,
- * the "?" button and the Tutorials item.
+ * the "?" button, the Tutorials item and the dev tools' launcher.
  * Stroked in currentColor, so each one takes the colour of the text beside it,
  * including a tab's active colour. Decorative: the label next to them, or the
  * button's own aria-label, carries the name.
@@ -166,6 +166,17 @@ export function ClearIcon(props: Props) {
     <Icon {...props}>
       <path d="M4 12a8 8 0 1 0 2.4-5.7L4 8.5" />
       <path d="M4 4v4.5h4.5" />
+    </Icon>
+  );
+}
+
+/** Angle brackets and a slash, "</>": the dev tools' launcher. */
+export function DevToolsIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="m8 7-5 5 5 5" />
+      <path d="m16 7 5 5-5 5" />
+      <path d="m14 4-4 16" />
     </Icon>
   );
 }
