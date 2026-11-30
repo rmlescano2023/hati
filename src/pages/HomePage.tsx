@@ -24,9 +24,11 @@ type Props = {
   onNewSession: () => void;
   /** Dev-only: starts the onboarding tour without touching the account flag. */
   onPreviewTour?: () => void;
-  onPreviewWhatsNew?: () => void;
+  onPreviewWhatsNew?: (seen: number) => void;
   onPreviewOffer?: (guide: Guide) => void;
   onAskAlreadySettled?: () => void;
+  /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
+  showDevTools?: boolean;
 };
 
 /**
@@ -41,6 +43,7 @@ export function HomePage({
   onPreviewWhatsNew,
   onPreviewOffer,
   onAskAlreadySettled,
+  showDevTools,
 }: Props) {
   const { sessions, deleteSession, sync } = useSessionsStore();
   // Held by id and looked up on render, so the confirmation always reads the
@@ -57,7 +60,7 @@ export function HomePage({
   );
   const pendingDelete = drafts.find((s) => s.id === pendingDeleteId) ?? null;
 
-  const devBar = DevSessionsBar && (
+  const devBar = DevSessionsBar && showDevTools && (
     <Suspense fallback={null}>
       <DevSessionsBar
         onPreviewTour={onPreviewTour}
