@@ -4,14 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { HomePage } from './HomePage';
 import { PracticeSessionsProvider } from '../context/SessionsStoreContext';
 
-const render = (onJoinSession?: () => void) =>
+const render = () =>
   renderToStaticMarkup(
     createElement(PracticeSessionsProvider, {
       seed: [],
       children: createElement(HomePage, {
         onOpenSession: () => {},
         onNewSession: () => {},
-        onJoinSession,
       }),
     }),
   );
@@ -19,22 +18,12 @@ const render = (onJoinSession?: () => void) =>
 const count = (text: string, part: string) => text.split(part).length - 1;
 
 describe('Home empty state', () => {
-  it('offers + New Collection under + New Session, and tags only + New Session for the tour', () => {
-    const markup = render(() => {});
-    expect(markup).toContain('No sessions in progress');
-    const newAt = markup.indexOf('+ New Session');
-    const joinAt = markup.indexOf('+ New Collection');
-    expect(newAt).toBeGreaterThan(-1);
-    expect(joinAt).toBeGreaterThan(newAt);
-    expect(count(markup, 'data-tour="new-session"')).toBe(1);
-    const join = markup.slice(markup.lastIndexOf('<button', joinAt), joinAt);
-    expect(join).toContain('id="home-join"');
-    expect(join).not.toContain('data-tour');
-  });
-
-  it('offers only + New Session without onJoinSession, as during the tour', () => {
+  it('offers only + New Session, tagged once for the tour (round 2)', () => {
     const markup = render();
+    expect(markup).toContain('No sessions in progress');
     expect(markup).toContain('+ New Session');
+    expect(count(markup, 'data-tour="new-session"')).toBe(1);
     expect(markup).not.toContain('New Collection');
+    expect(markup).not.toContain('home-join');
   });
 });

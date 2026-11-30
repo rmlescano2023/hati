@@ -22,8 +22,6 @@ type Props = {
   onOpenSession: (sessionId: string) => void;
   /** Starts a session and opens it — the same action the nav row offers. */
   onNewSession: () => void;
-  /** Opens "New Collection"; when absent (tour, not loaded, practice) the empty state offers only New Session. */
-  onJoinSession?: () => void;
   /** Dev-only: starts the onboarding tour without touching the account flag. */
   onPreviewTour?: () => void;
   onPreviewWhatsNew?: (seen: number) => void;
@@ -36,12 +34,11 @@ type Props = {
 /**
  * The launcher. Lists every draft session so several trips or groups can run in
  * parallel; closed sessions live on the History tab. New sessions are started
- * from the action in the nav row, or from the empty state's buttons.
+ * from the action in the nav row, or from the empty state's button.
  */
 export function HomePage({
   onOpenSession,
   onNewSession,
-  onJoinSession,
   onPreviewTour,
   onPreviewWhatsNew,
   onPreviewOffer,
@@ -87,11 +84,6 @@ export function HomePage({
             <Button variant="primary" size="lg" data-tour="new-session" onClick={onNewSession}>
               + New Session
             </Button>
-            {onJoinSession && (
-              <Button size="lg" id="home-join" onClick={onJoinSession}>
-                + New Collection
-              </Button>
-            )}
           </EmptyState>
         )}
       </>

@@ -86,8 +86,8 @@ const TOP_LEVEL = new Set<Screen['kind']>(['home', 'collection', 'history']);
  */
 const PLUS_ID = 'new-session-plus';
 const NAV_JOIN_ID = 'nav-join';
-const HOME_JOIN_ID = 'home-join';
-type JoinOpener = typeof PLUS_ID | typeof NAV_JOIN_ID | typeof HOME_JOIN_ID;
+const COLLECTION_JOIN_ID = 'collection-join';
+type JoinOpener = typeof PLUS_ID | typeof NAV_JOIN_ID | typeof COLLECTION_JOIN_ID;
 
 export default function App() {
   const { sessions, createSession, deleteSession, recordOpen, sync } = useSessionsStore();
@@ -514,6 +514,15 @@ export default function App() {
     sessions.filter((s) => s.status === 'draft').length,
   );
   const showNewSession = !(screen.kind === 'home' && homeIsEmpty);
+  // The same for Collection: with no finished session at all, its empty state carries New
+  // Collection, so the desktop nav slot drops it. Every finished session is a card in one of the
+  // page's three groups, so "Nothing to collect yet" shows exactly when there are none. "All
+  // settled" keeps the nav button, as its empty state has none. The phone bar keeps New, because
+  // it also offers Session.
+  const collectionIsEmpty = showsEmptyState(
+    sync.loaded,
+    sessions.filter((s) => s.status === 'closed').length,
+  );
 
   // CSS decides which nav-slot control is visible at each width; this decides what the phone + means
   // (its name, its popup state, whether a tap opens the menu), which CSS can't set. It reads the same
@@ -587,7 +596,7 @@ export default function App() {
                 <span className={navStyles.newShort}>New</span>
               </Button>
             )}
-            {screen.kind === 'collection' && joinAvailable && (
+            {screen.kind === 'collection' && joinAvailable && !collectionIsEmpty && (
               <Button
                 variant="primary"
                 id={NAV_JOIN_ID}
@@ -815,7 +824,6 @@ export default function App() {
         <HomePage
           onOpenSession={openFromHome}
           onNewSession={newSession}
-          onJoinSession={joinAvailable ? () => openJoin(HOME_JOIN_ID) : undefined}
           showDevTools={phase !== 'running'}
           onPreviewTour={import.meta.env.DEV ? previewTour : undefined}
           onPreviewWhatsNew={import.meta.env.DEV ? (seen) => setWhatsNewPreview(seen) : undefined}
@@ -845,6 +853,7 @@ export default function App() {
           }
           previewSettled={screen.previewSettled}
           onHelp={phase === 'running' ? undefined : () => startTutorial('collection', 'help')}
+          onJoin={joinAvailable ? () => openJoin(COLLECTION_JOIN_ID) : undefined}
           onOfferClear={setCollectionClear}
           autoOpen={phase !== 'running'}
           arrival={screen.arrival}
