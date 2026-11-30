@@ -141,6 +141,7 @@ export function HistoryDetailPage({
         <div className={styles.actions}>
           <ExportSoaButton
             layout="inline"
+            sessionId={session.id}
             variant="default"
             members={sortNames(session.members)}
             records={session.records}
@@ -168,7 +169,7 @@ export function HistoryDetailPage({
                 </Button>
               )}
               <Button
-                variant="ghost"
+                variant="danger"
                 size="lg"
                 className={`${styles.secondary} ${styles.delete}`}
                 aria-label={`Delete session ${title}`}
