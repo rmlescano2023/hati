@@ -1,0 +1,40 @@
+/* The title takes focus on a phone, so the keyboard waits; it isn't a control, so no ring. */
+.title:focus {
+  outline: none;
+}
+
+/* The label over the field, as the profile name's (ProfileNameField.module.css). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+}
+
+.status,
+.error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  color: var(--text2);
+}
+
+/* As JoinFlow's error (JoinFlow.module.css). */
+.error {
+  color: var(--danger-text);
+}
+
+/* Its own size at the left, rather than stretched across the dialog by the column. */
+.upload {
+  align-self: flex-start;
+}
