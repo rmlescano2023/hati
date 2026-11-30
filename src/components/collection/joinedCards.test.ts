@@ -1073,12 +1073,12 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(dialog).toContain("'AbortError'");
     expect(dialog).toContain("'QR image downloaded'");
     expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
-    // "Scan to join." is the figure's caption, ahead of the QR.
+    // "Scan this QR code to join the session." is the figure's caption, ahead of the QR.
     expect(dialog).toMatch(
-      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan to join\.\s*<\/figcaption>\s*<QrCode [^>]*\/>\s*<\/figure>/,
+      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan this QR code to join the session\.\s*<\/figcaption>\s*<QrCode [^>]*\/>\s*<\/figure>/,
     );
     expect(dialog).not.toContain('Scan with a phone camera to join.');
-    expect(dialog).not.toContain('Scan to join. Not together?');
+    expect(dialog).not.toContain('Scan to join.');
     // "Not together?..." is a centred paragraph under the QR that leads into the buttons: Save QR on
     // the left, Copy invite link on the right, both dimmed by `updating`.
     expect(dialog).toMatch(

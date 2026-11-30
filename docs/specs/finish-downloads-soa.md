@@ -534,7 +534,7 @@ navigator.canShare === 'function' && navigator.canShare({ files: [file] })`.
   ```
 
 - Markup (owner feedback round 2, 2026-12-01, replacing round 1's): inside `link !== null &&
-  !loading`, the `<figure>` holds the `<figcaption>` first, "Scan to join.", then the `<QrCode>`.
+  !loading`, the `<figure>` holds the `<figcaption>` first, "Scan this QR code to join the session." (owner feedback round 5, 2026-12-01), then the `<QrCode>`.
   After the figure comes a centred `<p className={styles.qrCaption}>` (the figcaption's style),
   "Not together? Send the QR or the invite link instead.", so the two lines sit around the QR
   (owner feedback round 4, 2026-12-01, splitting round 3's single line). After the paragraph comes
