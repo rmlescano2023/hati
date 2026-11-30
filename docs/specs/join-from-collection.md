@@ -1861,3 +1861,22 @@ changes (`.bar .active` in `NavTabs.module.css`, inside `@media (max-width: 640p
   `currentColor` is unchanged and `icons.tsx` is untouched; `.bar .active .tabLabel` overrides only the
   label's `color`.
 - **Test:** `NavTabs.test.ts` pins the new fallback, the 28% line and the label rule.
+
+## 15c. Owner feedback round 6 (2026-12-01)
+
+The owner, about the same active tab: "reduce the opacity a little." Only the tint's strength changes
+(`.bar .active` in `NavTabs.module.css`, inside `@media (max-width: 640px)`).
+
+| | Round 5 | Now |
+|---|---|---|
+| Active background | `color-mix(in srgb, var(--accent) 28%, var(--surface))`, #2a453d | `color-mix(in srgb, var(--accent) 25%, var(--surface))`, which is #29413b |
+| Fallback | `background: #2a453d;` | `background: #29413b;` |
+| Label | `--accent-text`, weight 600 | unchanged |
+| Icon | `--accent-strong`, stroke 2.25 | unchanged |
+
+- **Contrast** (WCAG, computed against #29413b): the label in `--accent-text` is **6.16:1** (5.84:1 in
+  round 5), above 4.5:1 for the 11px text; the icon in `--accent-strong` is **4.67:1**, above the 3:1
+  non-text minimum. The tint against the bar's `--surface` is 1.50:1 (1.59:1 in round 5).
+- **Fallback value:** the exact mix is (40.5, 65.25, 58.75); the red channel is a half, so the fallback
+  rounds it up to 41 (0x29). A browser that rounds it down would differ by one level in one channel.
+- **Test:** `NavTabs.test.ts` pins the new fallback and the 25% line.

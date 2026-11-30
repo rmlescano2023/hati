@@ -87,8 +87,8 @@ describe('NavTabs phone tab bar', () => {
       '',
     );
     const active = css.match(/\.bar \.active \{([^}]*)\}/)?.[1] ?? '';
-    expect(active).toContain('background: #2a453d;');
-    expect(active).toContain('background: color-mix(in srgb, var(--accent) 28%, var(--surface));');
+    expect(active).toContain('background: #29413b;');
+    expect(active).toContain('background: color-mix(in srgb, var(--accent) 25%, var(--surface));');
     expect(active).toContain('color: var(--accent-strong);');
     expect(active).toContain('font-weight: 600;');
     expect(css).toMatch(/\.bar \.active \.tabLabel \{\s*color: var\(--accent-text\);/);
