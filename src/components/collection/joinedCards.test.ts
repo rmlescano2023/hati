@@ -966,7 +966,7 @@ describe('the moved-to-History notice (QA B1)', () => {
     expect(page.match(/\{movedNotice\}/g)).toHaveLength(2);
     const empty = page.slice(
       page.indexOf('total === 0 ?'),
-      page.indexOf('Finish a session and it will show up here'),
+      page.indexOf('Finish a session, or join one you were invited to'),
     );
     expect(empty).toContain('{movedNotice}');
     // With no card left, focus falls back to the Open button, then to the notice.

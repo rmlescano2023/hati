@@ -428,7 +428,7 @@ export function CollectionPage({
             ) : (
               <EmptyState
                 title="Nothing to collect yet"
-                description="Finish a session and it will show up here."
+                description="Finish a session, or join one you were invited to, and it will show up here."
               />
             ))}
         </>

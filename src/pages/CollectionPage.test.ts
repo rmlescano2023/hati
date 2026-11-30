@@ -46,3 +46,14 @@ describe('"Need help?" on Collection (AC-TG8.1)', () => {
     expect(render([])).not.toContain('collection-help');
   });
 });
+
+describe('Join a session on Collection', () => {
+  it('has the new empty-state copy, and a Join button in no state', () => {
+    const empty = render([], noop);
+    expect(empty).toContain(
+      'Finish a session, or join one you were invited to, and it will show up here.',
+    );
+    expect(empty).not.toContain('Join a session');
+    expect(render(K1.sessions, noop)).not.toContain('Join a session');
+  });
+});

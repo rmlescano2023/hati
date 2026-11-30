@@ -38,6 +38,15 @@
   cursor: pointer;
 }
 
+/* "Need help?" is taller than the 10px Summary heading, and the row lines them up by baseline,
+   so the link used to push Summary about 4px below Home's and History's first heading. Pulling
+   the link's top margin in means the heading always sits flush and the link is the one placed on
+   the shared baseline: it looks the same, and Summary no longer moves. Any value whose margin +
+   padding is below about -4px does this; -10px leaves room for font metrics. */
+.headRow .help {
+  margin-top: -12px;
+}
+
 .help:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -116,6 +125,12 @@
   .help {
     padding-block: 12px;
     margin-block: -10px;
+  }
+
+  /* The same -10px margin + padding at phone width, where the padding is 12px; the bottom keeps
+     the -10px that gives the touch target's height back. */
+  .headRow .help {
+    margin-top: -22px;
   }
 
   .tile {
