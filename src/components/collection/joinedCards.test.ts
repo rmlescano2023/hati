@@ -1066,21 +1066,23 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(count(markup, 'aria-label="Stop tracking Bali Trip"')).toBe(1);
   });
 
-  it('lays out the line, the QR, then Save QR and Copy invite link as one centred pair (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
+  it('lays out the line, the QR, the second line, then Save QR and Copy invite link as one centred pair (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
     const dialog = css('./InviteMembersDialog.tsx');
     expect(dialog).toContain('Save QR');
     expect(dialog).toContain('navigator.share({ files: [qrFile], title })');
     expect(dialog).toContain("'AbortError'");
     expect(dialog).toContain("'QR image downloaded'");
     expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
-    // The line comes first in the figure, then the QR.
+    // "Scan to join." is the figure's caption, ahead of the QR.
     expect(dialog).toMatch(
-      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan to join\. Not together\? Send the QR or the invite link instead\.\s*<\/figcaption>\s*<QrCode /,
+      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan to join\.\s*<\/figcaption>\s*<QrCode [^>]*\/>\s*<\/figure>/,
     );
     expect(dialog).not.toContain('Scan with a phone camera to join.');
-    // Then one row: Save QR on the left, Copy invite link on the right, both dimmed by `updating`.
+    expect(dialog).not.toContain('Scan to join. Not together?');
+    // "Not together?..." is a centred paragraph under the QR that leads into the buttons: Save QR on
+    // the left, Copy invite link on the right, both dimmed by `updating`.
     expect(dialog).toMatch(
-      /<\/figure>\s*<div className=\{styles\.buttonRow\}>\s*<Button[^>]*className=\{styles\.rowButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}[^>]*>\s*Save QR\s*<\/Button>\s*<Button[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}[^>]*>\s*\{copied \? 'Copied' : 'Copy invite link'\}/,
+      /<\/figure>\s*<p className=\{styles\.qrCaption\}>\s*Not together\? Send the QR or the invite link instead\.\s*<\/p>\s*<div className=\{styles\.buttonRow\}>\s*<Button[^>]*className=\{styles\.rowButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}[^>]*>\s*Save QR\s*<\/Button>\s*<Button[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}[^>]*>\s*\{copied \? 'Copied' : 'Copy invite link'\}/,
     );
     expect(dialog).not.toContain('Copy link');
     expect(dialog).not.toContain('actionButton');

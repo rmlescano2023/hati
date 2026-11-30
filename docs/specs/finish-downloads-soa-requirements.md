@@ -176,13 +176,14 @@ acceptance criterion still holds, and must say so in the spec.
 - **A23** The share sheet gets the PNG file and a `title` only, with no `text` or `url`, because
   some share targets drop the image when text is attached.
 - **A24** Save QR is a default-style button labelled "Save QR". Owner feedback round 2, 2026-12-01
-  (round 1 read as disconnected): the dialog's link block is the line "Scan to join. Not together?
-  Send the QR or the invite link instead." above the QR (wording changed in owner feedback round 3,
+  (round 1 read as disconnected): the dialog's link block is the line "Scan to join." above the QR,
+  then the line "Not together? Send the QR or the invite link instead." below it (wording changed
+  in owner feedback round 3, 2026-12-01, and split around the QR in owner feedback round 4,
   2026-12-01), then one centred row of two
   same-width buttons, Save QR on the left and "Copy invite link" on the right. The link text is no
   longer shown, unless copying fails (AC-5.8). Both buttons are disabled while the link is
   updating. The shipped joined-sessions dialog's "Copy link" label changes to "Copy invite link"
-  here, and its "Scan with a phone camera to join." caption is replaced by the line above. It also
+  here, and its "Scan with a phone camera to join." caption is replaced by the lines above and below the QR. It also
   appears in History detail's Share dialog, which is the same component.
 - **A25** Delete session on hover uses `--danger-bg` as its background, keeps the danger text, and
   has a stronger danger border. Its desktop width (`--footer-action-width`) and its phone size (full
@@ -348,8 +349,9 @@ button, so that I can find it, while it still reads as the destructive one.
 friends directly in a chat app, without sending the whole SOA.
 
 - **AC-5.1** Given Share with members with the link loaded, then the dialog shows, in order, the
-  line "Scan to join. Not together? Send the QR or the invite link instead." (wording from owner
-  feedback round 3, 2026-12-01), the QR, and one centred row with "Save QR" on the left and "Copy invite link" on the right, both the
+  line "Scan to join.", the QR, the line "Not together? Send the QR or the invite link instead."
+  (wording from owner feedback round 3, 2026-12-01, split around the QR in owner feedback round 4,
+  2026-12-01), and one centred row with "Save QR" on the left and "Copy invite link" on the right, both the
   same width (owner feedback round 2, 2026-12-01), and no link text. Both fit on one row on a
   360px phone. While the link is loading, or when it couldn't be loaded, there is no Save QR, just
   as there is no QR.

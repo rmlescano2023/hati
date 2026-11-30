@@ -13,7 +13,8 @@
   user-select: all;
 }
 
-/* The line about the QR, then the QR, centred. */
+/* The line to scan, then the QR, centred. The line under it, for sending the QR instead, takes the
+   same caption style and leads into the buttons. */
 .qrFigure {
   display: flex;
   flex-direction: column;
@@ -23,6 +24,7 @@
 }
 
 .qrCaption {
+  margin: 0;
   font-size: 12px;
   color: var(--text2);
   text-align: center;

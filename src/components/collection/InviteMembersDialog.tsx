@@ -224,11 +224,12 @@ export function InviteMembersDialog({ session, onClose }: Props) {
               aria-busy={updating}
             >
               <figure className={styles.qrFigure}>
-                <figcaption className={styles.qrCaption}>
-                  Scan to join. Not together? Send the QR or the invite link instead.
-                </figcaption>
+                <figcaption className={styles.qrCaption}>Scan to join.</figcaption>
                 <QrCode text={link} label={`QR code for the invite link to ${title}`} />
               </figure>
+              <p className={styles.qrCaption}>
+                Not together? Send the QR or the invite link instead.
+              </p>
               <div className={styles.buttonRow}>
                 <Button
                   className={styles.rowButton}
