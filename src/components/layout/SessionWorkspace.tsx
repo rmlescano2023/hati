@@ -34,6 +34,8 @@ type Props = {
   onUnsavedChange?: (message: string | null) => void;
   /** A guide's practice: no leave prompts or reload warning, and the scene's seed (tab-guides). */
   practice?: { seed?: PurchaseFormSeed; initialStaged?: StagedItem[] };
+  /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
+  showDevTools?: boolean;
 };
 
 /** The "Edit item" prompt's message (BR-CO25, amended by bill-ux-polish-2 item 6). */
@@ -55,6 +57,7 @@ export function SessionWorkspace({
   onHelp,
   onUnsavedChange,
   practice,
+  showDevTools,
 }: Props) {
   const { sessions, renameSession, sync } = useSessionsStore();
   const paidBy = useMemo(() => paidByMemory(paidByPicks, sessionId), [paidByPicks, sessionId]);
@@ -217,6 +220,7 @@ export function SessionWorkspace({
           paidBy={paidBy}
           practice={practice}
           onHelp={onHelp}
+          showDevTools={showDevTools}
         />
       )}
       {tab === 'breakdown' && <BreakdownPage onEditItem={setEditPrompt} />}

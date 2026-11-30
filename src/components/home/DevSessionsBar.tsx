@@ -1,15 +1,21 @@
+import { useId, useState } from 'react';
 import { Button } from '../shared/Button';
 import { isJoined } from '../../lib/collection';
 import { useSessionsStore } from '../../context/SessionsStoreContext';
 import { buildDemoSessions, buildNeedsSetupSessions } from '../../lib/demoSessions';
 import type { Guide } from '../../lib/guideOffer';
-import styles from './DevDataBar.module.css';
+import { whatsNewPreviewChoices } from '../../lib/whatsNew';
+import { DevToolsLauncher } from './DevToolsLauncher';
+import styles from './DevToolsLauncher.module.css';
 
 type Props = {
   /** Runs the onboarding tour regardless of whether this account has seen it. */
   onPreviewTour?: () => void;
-  /** Opens "What's new" without writing the seen marker, so it can be previewed again. */
-  onPreviewWhatsNew?: () => void;
+  /**
+   * Opens "What's new" as an account that last saw `seen` would get it, without writing the seen marker,
+   * so it can be previewed again.
+   */
+  onPreviewWhatsNew?: (seen: number) => void;
   /** Opens a guide's once-only offer without writing its seen flag, so it can be previewed again. */
   onPreviewOffer?: (guide: Guide) => void;
   /** Opens Collection with the "Already settled?" question, even if it was answered. */
@@ -27,6 +33,8 @@ type Props = {
  * them on an account that holds real data. Sessions it joined belong to their
  * organizers, so these leave them alone.
  *
+ * The tools sit in the floating dev panel, and each one closes it.
+ *
  * Never rendered in a production build — `import.meta.env.DEV` is statically
  * false there, so this component and `demoSessions` are dropped by the bundler.
  */
@@ -39,54 +47,144 @@ export function DevSessionsBar({
   const { sessions, replaceAllSessions, appendSessions } = useSessionsStore();
 
   return (
-    <div className={styles.bar}>
-      <span className={styles.label}>Dev only</span>
-      <Button size="sm" onClick={() => replaceAllSessions(buildDemoSessions())}>
-        Seed Sessions (replace)
-      </Button>
-      <Button size="sm" onClick={() => appendSessions(buildDemoSessions())}>
-        Seed Sessions (add)
-      </Button>
-      <Button size="sm" onClick={() => appendSessions(buildNeedsSetupSessions())}>
-        Seed Needs setup (add)
-      </Button>
-      {onPreviewTour && (
-        <Button size="sm" onClick={onPreviewTour}>
-          Preview Tour
-        </Button>
-      )}
-      {onPreviewWhatsNew && (
-        <Button size="sm" onClick={onPreviewWhatsNew}>
-          Preview What&apos;s new
-        </Button>
-      )}
-      {onPreviewOffer && (
+    <DevToolsLauncher>
+      {(close) => (
         <>
-          <Button size="sm" onClick={() => onPreviewOffer('expenses')}>
-            Preview Expenses offer
+          <Button
+            size="sm"
+            block
+            onClick={() => {
+              replaceAllSessions(buildDemoSessions());
+              close();
+            }}
+          >
+            Seed Sessions (replace)
           </Button>
-          <Button size="sm" onClick={() => onPreviewOffer('collection')}>
-            Preview Collection offer
+          <Button
+            size="sm"
+            block
+            onClick={() => {
+              appendSessions(buildDemoSessions());
+              close();
+            }}
+          >
+            Seed Sessions (add)
+          </Button>
+          <Button
+            size="sm"
+            block
+            onClick={() => {
+              appendSessions(buildNeedsSetupSessions());
+              close();
+            }}
+          >
+            Seed Needs setup (add)
+          </Button>
+          {onPreviewTour && (
+            <Button
+              size="sm"
+              block
+              onClick={() => {
+                onPreviewTour();
+                close();
+              }}
+            >
+              Preview Tour
+            </Button>
+          )}
+          {onPreviewWhatsNew && (
+            <PreviewWhatsNew
+              onChoose={(seen) => {
+                onPreviewWhatsNew(seen);
+                close();
+              }}
+            />
+          )}
+          {onPreviewOffer && (
+            <>
+              <Button
+                size="sm"
+                block
+                onClick={() => {
+                  onPreviewOffer('expenses');
+                  close();
+                }}
+              >
+                Preview Expenses offer
+              </Button>
+              <Button
+                size="sm"
+                block
+                onClick={() => {
+                  onPreviewOffer('collection');
+                  close();
+                }}
+              >
+                Preview Collection offer
+              </Button>
+            </>
+          )}
+          {onAskAlreadySettled && (
+            <Button
+              size="sm"
+              block
+              onClick={() => {
+                onAskAlreadySettled();
+                close();
+              }}
+            >
+              Ask Already settled
+            </Button>
+          )}
+          <Button
+            size="sm"
+            block
+            variant="danger"
+            disabled={sessions.every(isJoined)}
+            onClick={() => {
+              if (
+                window.confirm('Delete every session, including History? This cannot be undone.')
+              ) {
+                replaceAllSessions([]);
+              }
+              close();
+            }}
+          >
+            Clear All
           </Button>
         </>
       )}
-      {onAskAlreadySettled && (
-        <Button size="sm" onClick={onAskAlreadySettled}>
-          Ask Already settled
-        </Button>
-      )}
+    </DevToolsLauncher>
+  );
+}
+
+/**
+ * "Preview What's new" expands to one choice per account to preview as. Toggling it keeps the panel open;
+ * choosing one runs the preview and closes it. The launcher mounts this only while the panel is open, so
+ * the list starts collapsed every time.
+ */
+function PreviewWhatsNew({ onChoose }: { onChoose: (seen: number) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
+
+  return (
+    <>
       <Button
         size="sm"
-        variant="danger"
-        disabled={sessions.every(isJoined)}
-        onClick={() => {
-          if (window.confirm('Delete every session, including History? This cannot be undone.')) {
-            replaceAllSessions([]);
-          }
-        }}
+        block
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={() => setExpanded((e) => !e)}
       >
-        Clear All
+        Preview What&apos;s new
       </Button>
-    </div>
+      <div id={listId} className={styles.choices} hidden={!expanded}>
+        {whatsNewPreviewChoices().map(({ seen, label }) => (
+          <Button key={seen} size="sm" block onClick={() => onChoose(seen)}>
+            {label}
+          </Button>
+        ))}
+      </div>
+    </>
   );
 }

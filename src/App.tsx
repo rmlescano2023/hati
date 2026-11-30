@@ -154,10 +154,11 @@ export default function App() {
   const [phase, setPhase] = useState<'off' | 'intro' | 'running' | 'done'>('off');
 
   /**
-   * Dev-only: shows "What's new" from the Preview What's new button even if it
-   * was already seen. Closing a preview never writes the marker.
+   * Dev-only: the seen version a "Preview What's new" choice previews as, or null when no preview
+   * is open. It shows "What's new" even if it was already seen. Closing a preview never writes the
+   * marker. "Seen nothing" is 0, so every check on this compares with null, never its truthiness.
    */
-  const [whatsNewPreview, setWhatsNewPreview] = useState(false);
+  const [whatsNewPreview, setWhatsNewPreview] = useState<number | null>(null);
   // A returning account sees it once, on whatever screen the app opens to. It
   // waits out the welcome and the tour, which a new account gets instead (BR-W5).
   // A guide is never interrupted (BR-TG10), so a due one opens once the guide has ended.
@@ -167,9 +168,9 @@ export default function App() {
     screen.kind !== 'practice' &&
     offer === null &&
     !joinActive &&
-    (whatsNewDue || whatsNewPreview);
+    (whatsNewDue || whatsNewPreview !== null);
   const closeWhatsNew = () => {
-    if (whatsNewPreview) setWhatsNewPreview(false);
+    if (whatsNewPreview !== null) setWhatsNewPreview(null);
     else markWhatsNewSeen();
   };
 
@@ -583,12 +584,12 @@ export default function App() {
       </OnboardingDialog>
       <WhatsNewDialog
         open={whatsNewOpen}
-        // The preview shows what an account that has seen nothing would, the longest list (OQ-2).
-        notes={whatsNewNotes(whatsNewPreview ? 0 : whatsNewSeen)}
+        // The preview shows exactly what an account that last saw the chosen version would see.
+        notes={whatsNewNotes(whatsNewPreview ?? whatsNewSeen)}
         onClose={closeWhatsNew}
         onShowMeHow={() => {
           // A previewed What's new writes nothing, so neither does the guide it starts.
-          const mark = !whatsNewPreview;
+          const mark = whatsNewPreview === null;
           closeWhatsNew();
           startTutorial('expenses', 'menu', mark);
         }}
@@ -652,8 +653,9 @@ export default function App() {
         <HomePage
           onOpenSession={openFromHome}
           onNewSession={newSession}
+          showDevTools={phase !== 'running'}
           onPreviewTour={import.meta.env.DEV ? previewTour : undefined}
-          onPreviewWhatsNew={import.meta.env.DEV ? () => setWhatsNewPreview(true) : undefined}
+          onPreviewWhatsNew={import.meta.env.DEV ? (seen) => setWhatsNewPreview(seen) : undefined}
           onPreviewOffer={
             import.meta.env.DEV ? (guide) => setOffer({ guide, preview: true }) : undefined
           }
@@ -754,6 +756,7 @@ export default function App() {
           }}
           onHelp={phase === 'running' ? undefined : () => startTutorial('expenses', 'help')}
           onUnsavedChange={reportUnsaved}
+          showDevTools={phase !== 'running'}
         />
       )}
       {screen.kind === 'practice' &&
