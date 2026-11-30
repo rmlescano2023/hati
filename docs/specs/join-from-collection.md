@@ -12,6 +12,10 @@ from sections 1 to 12.
 Collection's is in [section 14](#14-owner-feedback-round-2-2026-12-01), which wins over 6.7, 6.8 and
 the Home test rows.
 
+**Owner feedback round 3 (2026-12-01):** the phone bar's active tab is more saturated and heavier,
+in [section 15](#15-owner-feedback-round-3-2026-12-01); it replaces the active colours in 13.2 R3 and
+the 13.5 CSS.
+
 ## 1. Summary
 
 A signed-in user who was sent an invite link in a chat, or a picture of its QR code, can now
@@ -1136,7 +1140,9 @@ return, close rules, the tour skipping the menu, and the dialog's behaviour all 
   - pill `--surface` with a `--border` edge, closest to the reference's near-page-colour pill;
   - inactive icon and label `--text` (the reference's white; today's phone tabs are `--text2`);
   - active background `--border2`, icon and label `--accent-text`. `--accent` on `--border2` is
-    about 3.4:1, under AA for 11px text; `--accent-text` is about 5.6:1.
+    about 3.4:1, under AA for 11px text; `--accent-text` is about 5.6:1. **Superseded by owner
+    feedback round 3 (2026-12-01):** active background `--border`, icon and label `--accent-strong`
+    (about 5.4:1), label weight 600, icon stroke 2.25. See the 13.5 snippet below.
 - **R4 Menu icon colours:** Session `--accent` (green, the colour of "+ New Session"), Collection
   `--info` (blue), so the two rows read as different things. Subtitles are `--text2` (about 6.4:1
   on `--surface`); `--text3` would be about 3.4:1.
@@ -1363,12 +1369,18 @@ hide for `.newShort`.
     color: var(--text);
   }
 
-  /* Grey rounded background, green icon and label. --accent-text rather than --accent, which is
-     under 4.5:1 on this grey at 11px. */
+  /* Grey rounded background, saturated green icon and label (owner feedback round 3, 2026-12-01).
+     The grey is --border, not --border2: --accent-strong is about 5.4:1 on it, but only about
+     4.2:1 on --border2, under 4.5:1 at 11px. Label 600, icon stroke 2.25 (default 1.8). Widths come
+     from flex: 1 1 0, so the heavier label cannot make the bar jump. */
   .bar .active {
-    background: var(--border2);
-    color: var(--accent-text);
-    font-weight: 500;
+    background: var(--border);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .bar .active .tabIcon {
+    stroke-width: 2.25;
   }
 
   /* Flat, as the reference; but never over the focus ring, which is also a box-shadow. */
@@ -1750,8 +1762,8 @@ None block the build. Defaults the owner may want to look at during the check:
    which the tour rule forbids.
 2. **R2:** the session screens' tab bar (Expenses · Breakdown · Summary) keeps its current look. It
    could follow the new bar in a later round.
-3. **R3 / R4 colours:** a lighter green (`--accent-text`) for the active tab, for contrast; green
-   and blue row icons in the menu.
+3. **R3 / R4 colours:** a saturated green (`--accent-strong` on `--border`, round 3) for the
+   active tab, for contrast; green and blue row icons in the menu.
 4. **R5:** Home's secondary button reads "+ New Collection", with the "+".
 
 
@@ -1789,3 +1801,22 @@ Requirements: section 11 of [`join-from-collection-requirements.md`](join-from-c
 - `CollectionPage.test.ts`: with `onJoin` and no sessions, one "+ New Collection" after the title, with
   `id="collection-join"` and no `data-tour`; without `onJoin`, none; with cards, none.
 - `steps.test.ts`, `targets.test.ts` and `guides/guides.test.ts` run unchanged.
+
+## 15. Owner feedback round 3 (2026-12-01)
+
+The owner, on the phone bar: "when I click on an icon in the nav bar, highlight more the text and the
+icon. It looks a bit light to me." Phone bar only (`.bar` scope): no change to the desktop tabs, the
+session tab bar, inactive tabs, New or the menu. No schema, API or dependency change.
+
+| | Before (13.5) | Now |
+|---|---|---|
+| Active background | `--border2` (#3d434e) | `--border` (#2e333c) |
+| Active icon and label colour | `--accent-text` (#7fd3a8) | `--accent-strong` (#5cbb8b) |
+| Active label weight | 500 | 600 |
+| Active icon stroke width | 1.8 (the icon's default) | 2.25, set in CSS on `.bar .active .tabIcon` |
+
+- **Contrast** (WCAG, computed): `--accent-strong` on `--border` is **5.40:1**, AA for the 11px label.
+  On `--border2` it would be only 4.23:1, which is why the background moved to the darker grey.
+- **No width jump:** tab widths come from `flex: 1 1 0` with `min-width: 0` on `.bar .tab`, not from the
+  label's width, so the 600 weight cannot move the bar when the active tab changes.
+- **Test:** `NavTabs.test.ts` pins the active rule's tokens.

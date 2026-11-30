@@ -282,12 +282,19 @@
     color: var(--text);
   }
 
-  /* Grey rounded background, green icon and label. --accent-text rather than --accent, which is
-     under 4.5:1 on this grey at 11px. */
+  /* Grey rounded background, saturated green icon and label (owner feedback round 3). The grey is
+     --border, not --border2: --accent-strong is about 5.4:1 on it, but only about 4.2:1 on
+     --border2, under 4.5:1 at 11px. The label is 600 and the icon's stroke heavier than the
+     default 1.8, so the glyph reads bolder too. Tab widths come from flex: 1 1 0 above, not from
+     the label, so the heavier weight cannot make the bar jump when the tab changes. */
   .bar .active {
-    background: var(--border2);
-    color: var(--accent-text);
-    font-weight: 500;
+    background: var(--border);
+    color: var(--accent-strong);
+    font-weight: 600;
+  }
+
+  .bar .active .tabIcon {
+    stroke-width: 2.25;
   }
 
   /* Flat, as the reference; but never over the focus ring, which is also a box-shadow. */
