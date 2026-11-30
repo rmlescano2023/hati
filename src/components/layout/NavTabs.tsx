@@ -14,7 +14,8 @@ const TABS: { id: TabId; label: string; Icon: ComponentType<{ className?: string
 type Props = {
   active: TabId;
   onChange: (tab: TabId) => void;
-  /** Right-hand side of the nav row — the nav slot's controls: New Session and Join a session. */
+  /** The nav slot's controls: New (the "+ New Session" button on desktop) and "+ New Collection".
+      At phone width the row is the tab bar and New is its last item. */
   actions?: ReactNode;
   /** A small count on a tab, such as the payments waiting for this account's answer on Collection. */
   counts?: Partial<Record<TabId, number>>;
@@ -22,7 +23,7 @@ type Props = {
 
 export function NavTabs({ active, onChange, actions, counts = {} }: Props) {
   return (
-    <div className={styles.row}>
+    <div className={`${styles.row} ${styles.bar}`}>
       <nav className={styles.nav} role="tablist" aria-label="Pages">
         {TABS.map(({ id, label, Icon }) => (
           <button

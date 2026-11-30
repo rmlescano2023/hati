@@ -205,3 +205,117 @@
     margin-left: 0;
   }
 }
+
+/* "New" is the tab bar's label for the nav slot's New Session button; desktop shows the button's
+   own "+ New Session". */
+@media (min-width: 641px) {
+  .newShort {
+    display: none;
+  }
+}
+
+/* The phone tab bar (NavTabs only; SessionTabs keeps the pill above). The whole row becomes one
+   full-width floating pill: the three tabs, then the nav slot's New item, icon over label. The
+   .nav inside it is flattened rather than removed, so the tablist keeps its role and tabs, and New
+   stays outside it, the same mounted element as on desktop. Its top sits 88px above the bottom
+   edge (16px offset, 1px border, 6px padding, 58px items, 6px, 1px); PageShell's bottom padding
+   and PlusMenu's offset are set from that. */
+@media (max-width: 640px) {
+  .bar {
+    position: fixed;
+    left: calc(env(safe-area-inset-left) + 16px);
+    right: calc(env(safe-area-inset-right) + 16px);
+    bottom: calc(env(safe-area-inset-bottom) + 16px);
+    z-index: 20;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+  }
+
+  /* Three of the four shares: the tabs and New end up the same width. */
+  .bar .nav {
+    position: static;
+    z-index: auto;
+    flex: 3 1 0;
+    min-width: 0;
+    width: auto;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The tabs and New share one look. The element selector puts button.newItem above Button's
+     .btn and .primary, whichever stylesheet loads last. No side padding: a flex item's padding is
+     added to its zero basis, so it would make New wider than a tab, and the labels fit without it. */
+  .bar .tab,
+  button.newItem {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: none;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+
+  /* As a tab's hover (.tab:hover:not(.active)), over Button's own hover fills. */
+  button.newItem:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+  }
+
+  /* Grey rounded background, green icon and label. --accent-text rather than --accent, which is
+     under 4.5:1 on this grey at 11px. */
+  .bar .active {
+    background: var(--border2);
+    color: var(--accent-text);
+    font-weight: 500;
+  }
+
+  /* Flat, as the reference; but never over the focus ring, which is also a box-shadow. */
+  .bar .active:not(:focus-visible) {
+    box-shadow: none;
+  }
+
+  .bar .tabIcon {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  .bar .tabLabel,
+  .bar .newShort {
+    font-size: 11px;
+    line-height: 14px;
+    white-space: nowrap;
+  }
+
+  .bar .newWide {
+    display: none;
+  }
+
+  /* On the icon's top-right corner whatever the tab's width, rather than the tab's corner. */
+  .bar .count {
+    top: 4px;
+    right: auto;
+    left: calc(50% + 4px);
+  }
+}

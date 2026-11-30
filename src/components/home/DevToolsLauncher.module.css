@@ -38,7 +38,7 @@
 }
 
 /* To the icon's left: 16px edge gap, 40px icon and an 8px gap. Above the sticky SyncBanner (10) and
-   below the nav pill and New Session button (20), which it never reaches. */
+   below the tab bar (20), which it never reaches. */
 .panel {
   position: fixed;
   top: 50%;
@@ -83,10 +83,10 @@
   border-left: 2px solid var(--border2);
 }
 
-/* Clear of the nav pill and the New Session button (16px gap + 52px + 16px), above and below, since the
-   panel is centred on the icon. */
+/* Clear of the tab bar (16px gap + 72px bar + 8px), above and below, since the panel is centred on the
+   icon. */
 @media (max-width: 640px) {
   .panel {
-    max-height: calc(100dvh - 2 * (84px + env(safe-area-inset-bottom)));
+    max-height: calc(100dvh - 2 * (96px + env(safe-area-inset-bottom)));
   }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { NavTabs, type TabId } from './components/layout/NavTabs';
+import navStyles from './components/layout/NavTabs.module.css';
 import { PageShell } from './components/layout/PageShell';
 import { SessionWorkspace } from './components/layout/SessionWorkspace';
 import { SyncBanner } from './components/layout/SyncBanner';
@@ -8,7 +9,7 @@ import { NewSessionDialog } from './components/sessions/NewSessionDialog';
 import type { SessionTabId } from './components/layout/SessionTabs';
 import { Button } from './components/shared/Button';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
-import { PlusIcon } from './components/shared/icons';
+import { CloseIcon, PlusIcon } from './components/shared/icons';
 import { useProfile } from './context/ProfileContext';
 import { useSessionsStore } from './context/SessionsStoreContext';
 import { HomePage } from './pages/HomePage';
@@ -80,7 +81,7 @@ type Screen =
 const TOP_LEVEL = new Set<Screen['kind']>(['home', 'collection', 'history']);
 
 /**
- * The ids of the controls that open "Join a session", so focus can go back to the one that did
+ * The ids of the controls that open "New Collection", so focus can go back to the one that did
  * once the dialogs end without landing. By id because the control may be a new element by then.
  */
 const PLUS_ID = 'new-session-plus';
@@ -137,7 +138,7 @@ export default function App() {
   const [join, setJoin] = useState<{
     raw: string;
     started: boolean;
-    /** Set when the flow began in "Join a session": the control to give focus back to if it ends without landing. */
+    /** Set when the flow began in "New Collection": the control to give focus back to if it ends without landing. */
     returnTo?: JoinOpener;
   } | null>(() => {
     // A pure read, so StrictMode's second run of this initialiser is harmless. The stash is
@@ -146,7 +147,7 @@ export default function App() {
     const raw = peekJoin(browserStorage(), Date.now());
     return raw === null ? null : { raw, started: false };
   });
-  /** "Join a session" is open, with the control to give focus back to when it ends without landing. */
+  /** "New Collection" is open, with the control to give focus back to when it ends without landing. */
   const [joinPaste, setJoinPaste] = useState<{ returnTo: JoinOpener } | null>(null);
   // The paste dialog is a join prompt too, so everything that waits for the invite flow waits for it.
   const joinActive = join !== null || joinPaste !== null;
@@ -308,7 +309,7 @@ export default function App() {
   const closeJoin = (
     to: { openSessionId: string; announce?: string; arrival?: 'finish' | 'join' | 'open' } | null,
   ) => {
-    // A join that began in "Join a session" gives focus back to the control it was opened from.
+    // A join that began in "New Collection" gives focus back to the control it was opened from.
     if (to === null && join?.returnTo) focusAfterJoin.current = join.returnTo;
     setJoin(null);
     if (to === null) return;
@@ -320,7 +321,7 @@ export default function App() {
     if (to.announce) setAnnouncement(to.announce);
   };
 
-  /** The control to focus once "Join a session" and any join flow it started have closed without landing. */
+  /** The control to focus once "New Collection" and any join flow it started have closed without landing. */
   const focusAfterJoin = useRef<JoinOpener | null>(null);
   // By id and in an effect, because the browser's own focus return can't be relied on here: a menu
   // item is gone by then, and the opener may be a new element, since the nav and empty-state Join
@@ -550,68 +551,78 @@ export default function App() {
   );
 
   const nav = !TOP_LEVEL.has(screen.kind) ? null : (
-    <NavTabs
-      active={screen.kind as TabId}
-      onChange={(tab) => setScreen({ kind: tab })}
-      counts={{ collection: waitingCount }}
-      actions={
-        <>
-          {showNewSession && (
-            // One mounted element at every width, only hidden by CSS on desktop Collection and
-            // History, so the tour's new-session target is never remounted or duplicated.
-            <Button
-              variant="primary"
-              fab
-              id={PLUS_ID}
-              className={screen.kind === 'home' ? undefined : styles.phoneOnly}
-              aria-label={plusOpensMenu ? 'New or join a session' : 'New Session'}
-              aria-haspopup={plusOpensMenu ? 'menu' : undefined}
-              aria-expanded={plusOpensMenu ? plusMenu !== null : undefined}
-              aria-controls={plusMenu !== null ? 'plus-menu' : undefined}
-              data-tour="new-session"
-              onClick={
-                plusOpensMenu
-                  ? () => setPlusMenu((m) => (m === null ? screen.kind : null))
-                  : newSession
-              }
-            >
-              <PlusIcon />
-              <span>+ New Session</span>
-            </Button>
-          )}
-          {plusMenu !== null && (
-            <PlusMenu
-              toggleId={PLUS_ID}
-              onClose={(refocus) => {
-                setPlusMenu(null);
-                if (refocus) focusPlus();
-              }}
-              onNew={() => {
-                // Focus goes to the + first, so the dialog's close hands focus back to it rather
-                // than to the menu item, which is gone by then.
-                focusPlus();
-                setPlusMenu(null);
-                setNaming(true);
-              }}
-              onJoin={() => {
-                focusPlus();
-                openJoin(PLUS_ID);
-              }}
-            />
-          )}
-          {screen.kind === 'collection' && joinAvailable && (
-            <Button
-              variant="primary"
-              id={NAV_JOIN_ID}
-              className={styles.desktopOnly}
-              onClick={() => openJoin(NAV_JOIN_ID)}
-            >
-              Join a session
-            </Button>
-          )}
-        </>
-      }
-    />
+    <>
+      <NavTabs
+        active={screen.kind as TabId}
+        onChange={(tab) => setScreen({ kind: tab })}
+        counts={{ collection: waitingCount }}
+        actions={
+          <>
+            {showNewSession && (
+              // One mounted element at every width, so the tour's new-session target is never
+              // remounted or duplicated: "+ New Session" on desktop Home (hidden by CSS on desktop
+              // Collection and History), and the tab bar's last item, New, on a phone.
+              <Button
+                variant="primary"
+                id={PLUS_ID}
+                className={`${navStyles.newItem} ${screen.kind === 'home' ? '' : styles.phoneOnly}`}
+                aria-label={plusOpensMenu ? 'New session or collection' : 'New Session'}
+                aria-haspopup={plusOpensMenu ? 'menu' : undefined}
+                aria-expanded={plusOpensMenu ? plusMenu !== null : undefined}
+                aria-controls={plusMenu !== null ? 'plus-menu' : undefined}
+                data-tour="new-session"
+                onClick={
+                  plusOpensMenu
+                    ? () => setPlusMenu((m) => (m === null ? screen.kind : null))
+                    : newSession
+                }
+              >
+                {/* The icons show only on a phone (.tabIcon); × while the menu is open. */}
+                {plusMenu !== null ? (
+                  <CloseIcon className={navStyles.tabIcon} />
+                ) : (
+                  <PlusIcon className={navStyles.tabIcon} />
+                )}
+                <span className={navStyles.newWide}>+ New Session</span>
+                <span className={navStyles.newShort}>New</span>
+              </Button>
+            )}
+            {screen.kind === 'collection' && joinAvailable && (
+              <Button
+                variant="primary"
+                id={NAV_JOIN_ID}
+                className={styles.desktopOnly}
+                onClick={() => openJoin(NAV_JOIN_ID)}
+              >
+                + New Collection
+              </Button>
+            )}
+          </>
+        }
+      />
+      {/* After the tab bar, not inside it: on a phone the bar is a fixed stacking context, and
+          inside it the menu's backdrop would sit over the tabs it must leave tappable. */}
+      {plusMenu !== null && (
+        <PlusMenu
+          toggleId={PLUS_ID}
+          onClose={(refocus) => {
+            setPlusMenu(null);
+            if (refocus) focusPlus();
+          }}
+          onNew={() => {
+            // Focus goes to New first, so the dialog's close hands focus back to it rather than
+            // to the menu item, which is gone by then.
+            focusPlus();
+            setPlusMenu(null);
+            setNaming(true);
+          }}
+          onJoin={() => {
+            focusPlus();
+            openJoin(PLUS_ID);
+          }}
+        />
+      )}
+    </>
   );
 
   // Whether a load has ever landed. Set while rendering rather than in an
