@@ -1840,3 +1840,24 @@ scope), no change to the desktop tabs, the session tab bar, inactive tabs, New o
 - **Support:** `color-mix` is already used in `LineRow.module.css`; it is in iOS Safari 16.2+ and current
   Chrome.
 - **Test:** `NavTabs.test.ts` pins the fallback and the `color-mix` line.
+
+## 15b. Owner feedback round 5 (2026-12-01)
+
+The owner, about the same active tab: "make it a little bit lighter." Only the phone bar's active tab
+changes (`.bar .active` in `NavTabs.module.css`, inside `@media (max-width: 640px)`).
+
+| | Round 4 | Now |
+|---|---|---|
+| Active background | `color-mix(in srgb, var(--accent) 22%, var(--surface))`, #273d38 | `color-mix(in srgb, var(--accent) 28%, var(--surface))`, which is #2a453d |
+| Fallback | `background: #273d38;` | `background: #2a453d;` |
+| Label colour | `--accent-strong` | `--accent-text` (#7fd3a8), via `.bar .active .tabLabel` |
+| Icon colour | `--accent-strong` | unchanged, `--accent-strong`, stroke 2.25 |
+
+- **Contrast** (WCAG, computed against #2a453d): the label in `--accent-strong` would be **4.43:1**,
+  under 4.5:1 for the 11px text, so the label moves to `--accent-text` at **5.84:1**. The icon stays on
+  `--accent-strong` at 4.43:1, above the 3:1 non-text minimum, so the glyph stays saturated. The tint
+  against the bar's `--surface` is 1.59:1 (1.42:1 in round 4).
+- **How the two colours are split:** the tab's `color` stays `--accent-strong`, so the icon's
+  `currentColor` is unchanged and `icons.tsx` is untouched; `.bar .active .tabLabel` overrides only the
+  label's `color`.
+- **Test:** `NavTabs.test.ts` pins the new fallback, the 28% line and the label rule.

@@ -282,18 +282,24 @@
     color: var(--text);
   }
 
-  /* Light green rounded background, saturated green icon and label (owner feedback round 4; the grey
-     of round 3 read as pale white). A 22% mix of --accent over the bar's --surface, which shows
-     clearly where --accent-bg would not (1.42:1 against the bar, against 1.16:1). --accent-strong
-     is about 4.9:1 on it, above 4.5:1 at 11px. The solid line is the fallback for a browser without
+  /* Light green rounded background, saturated green icon (owner feedback rounds 4 and 5; the grey
+     of round 3 read as pale white, and the owner then asked for it a little lighter). A 28% mix of
+     --accent over the bar's --surface is 1.59:1 against the bar. At that tint --accent-strong
+     falls to 4.43:1, under 4.5:1 for the 11px label, so the label takes --accent-text (5.84:1),
+     while the icon keeps --accent-strong through currentColor, where the 3:1 for non-text is met
+     with room and the glyph stays saturated. The solid line is the fallback for a browser without
      color-mix. The label is 600 and the icon's stroke heavier than the default 1.8, so the glyph
      reads bolder too. Tab widths come from flex: 1 1 0 above, not from the label, so the heavier
      weight cannot make the bar jump when the tab changes. */
   .bar .active {
-    background: #273d38;
-    background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+    background: #2a453d;
+    background: color-mix(in srgb, var(--accent) 28%, var(--surface));
     color: var(--accent-strong);
     font-weight: 600;
+  }
+
+  .bar .active .tabLabel {
+    color: var(--accent-text);
   }
 
   .bar .active .tabIcon {
