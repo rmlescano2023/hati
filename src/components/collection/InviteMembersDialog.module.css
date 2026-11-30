@@ -110,11 +110,16 @@
   min-width: 0;
 }
 
-/* Copy link and Save QR side by side, wrapping if a narrow dialog can't fit both. */
-.linkActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+/* Copy link and Save QR share one fixed width, centred under their content. It is wide enough
+   that Copy link doesn't change size when it reads "Copied", and well inside a 360px phone. */
+.actionButton {
+  align-self: center;
+  width: 8rem;
+}
+
+/* An error sits under its centred button, so it centres too. */
+.actionError {
+  text-align: center;
 }
 
 /* While a new link is on its way, the old one is shown but dimmed and can't be tapped. */

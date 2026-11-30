@@ -67,7 +67,7 @@ No schema, API, money or dependency change.
 | UI | `src/components/summary/ExportSoaButton.tsx` + `.module.css` | Remove the `'block'` layout, its `hint` prop and its CSS (orphans). `'card'` renders the button and its messages as siblings, with no wrapper. Add a `sessionId` prop to follow a finish job. |
 | UI | `src/components/collection/CollectionCard.tsx` + `.module.css` | The merged actions row, plus `FinishSoaLine` on a Needs setup card. Remove `.withShare`, `.share`, `.shareRow` and the sibling divider rules. |
 | UI | `src/pages/HistoryDetailPage.tsx` + `.module.css` | Delete: `variant="danger"` plus the surface override. Pass `sessionId` to its `ExportSoaButton`. |
-| UI | `src/components/collection/InviteMembersDialog.tsx` + `.module.css` | Save QR beside Copy link. |
+| UI | `src/components/collection/InviteMembersDialog.tsx` + `.module.css` | Save QR centred under the QR caption, Copy link centred under the link text, both one fixed width (owner feedback round 1, 2026-12-01). |
 | UI (new) | `src/components/collection/saveQr.ts` | DOM side of the QR PNG: `makeQrPng`, `canShareFile`. |
 | Tour | `src/components/onboarding/steps.ts` | The `tab-summary` step's `content` (A12). Its target is unchanged. |
 | Tests | see section 8 | |
@@ -533,21 +533,17 @@ navigator.canShare === 'function' && navigator.canShare({ files: [file] })`.
   };
   ```
 
-- Markup: in the link block, replace `<div><Button …>Copy link</Button></div>` with:
-
-  ```tsx
-  <div className={styles.linkActions}>
-    <Button disabled={updating} onClick={() => void copy()}>{copied ? 'Copied' : 'Copy link'}</Button>
-    <Button disabled={updating} onClick={() => void saveQr()}>Save QR</Button>
-  </div>
-  ```
-
-  After the `copyError` paragraph, add `{saveError !== null && <p role="alert"
-  className={styles.error}>{saveError}</p>}`. Because it lives inside `link !== null && !loading`,
-  there's no Save QR while the link loads or fails (AC-5.1). The existing `note` live region
-  announces "QR image downloaded" (AC-5.4).
-- CSS: `.linkActions { display: flex; flex-wrap: wrap; gap: 8px; }`, with a one-line comment. No
-  phone rule is needed: the two default buttons fit side by side at 360 px.
+- Markup (owner feedback round 1, 2026-12-01): Save QR goes inside the `<figure>`, after the
+  `<figcaption>`, centred under the caption, with `{saveError}` right under it. Copy link replaces
+  `<div><Button …>Copy link</Button></div>` as a bare `<Button>`, centred under the link text, with
+  `{copyError}` under it. Both buttons carry `className={styles.actionButton}`, and both stay inside
+  `link !== null && !loading`, so there's no Save QR while the link loads or fails (AC-5.1), and the
+  `.updating` dimming on `.linkBlock` still covers both. The existing `note` live region announces
+  "QR image downloaded" (AC-5.4).
+- CSS: `.actionButton { align-self: center; width: 8rem; }` shared by both buttons, so they match
+  and Copy link doesn't resize when it reads "Copied"; `.actionError { text-align: center; }` for
+  the errors under them. The old `.linkActions` row is removed. No phone rule is needed: 8rem
+  (128px) fits a 360px phone, and the dialog's buttons are 38px tall on phones, as before.
 
 `navigator.share` and `navigator.canShare` with `files` are in TypeScript's DOM lib, so no type
 shims are needed.

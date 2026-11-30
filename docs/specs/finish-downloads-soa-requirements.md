@@ -175,8 +175,9 @@ acceptance criterion still holds, and must say so in the spec.
     `Hati-QR-<finished date>.png`.
 - **A23** The share sheet gets the PNG file and a `title` only, with no `text` or `url`, because
   some share targets drop the image when text is attached.
-- **A24** Save QR is a default-style button labelled "Save QR", beside Copy link in the link block.
-  It is disabled while the link is updating, like Copy. It also appears in History detail's Share
+- **A24** Save QR is a default-style button labelled "Save QR", under the QR's caption ("Scan with a phone camera to join."), centred, with Copy link centred under
+  the link text and both buttons the same width (owner feedback round 1, 2026-12-01; it was beside
+  Copy link). It is disabled while the link is updating, like Copy. It also appears in History detail's Share
   dialog, which is the same component.
 - **A25** Delete session on hover uses `--danger-bg` as its background, keeps the danger text, and
   has a stronger danger border. Its desktop width (`--footer-action-width`) and its phone size (full
@@ -341,8 +342,9 @@ button, so that I can find it, while it still reads as the destructive one.
 **US-8** As an organizer, I want to save the invite QR as an image, so that I can send it to
 friends directly in a chat app, without sending the whole SOA.
 
-- **AC-5.1** Given Share with members with the link loaded, then a "Save QR" button sits beside
-  "Copy link" in the link block. While the link is loading, or when it couldn't be loaded, there is
+- **AC-5.1** Given Share with members with the link loaded, then a "Save QR" button sits centred
+  under the QR's caption, and "Copy link" sits centred under the link text, both the same width
+  (owner feedback round 1, 2026-12-01). While the link is loading, or when it couldn't be loaded, there is
   no Save QR, just as there is no QR.
 - **AC-5.2** Given a touch phone whose browser can share files (iPhone Safari on iOS 15 or later,
   Android Chrome), when I tap "Save QR", then the system share sheet opens on that first tap,
@@ -360,7 +362,7 @@ friends directly in a chat app, without sending the whole SOA.
 - **AC-5.7** Given I've just reset the link, then Save QR is disabled while "Resetting…" shows.
   Afterwards it saves the new link's QR, never the old one.
 - **AC-5.8** Given sharing fails for any reason other than my dismissing it, then the PNG downloads
-  instead. Given the image can't be made at all, then "Couldn't save the QR. Try again." shows beside
+  instead. Given the image can't be made at all, then "Couldn't save the QR. Try again." shows right under
   the button, as Copy link's error does. No raw browser error is ever shown.
 - **AC-5.9** Given History detail's Share with members, then it has the same Save QR, behaving the
   same way.

@@ -221,26 +221,32 @@ export function InviteMembersDialog({ session, onClose }: Props) {
                 <figcaption className={styles.qrCaption}>
                   Scan with a phone camera to join.
                 </figcaption>
+                <Button
+                  className={styles.actionButton}
+                  disabled={updating}
+                  onClick={() => void saveQr()}
+                >
+                  Save QR
+                </Button>
+                {saveError !== null && (
+                  <p role="alert" className={`${styles.error} ${styles.actionError}`}>
+                    {saveError}
+                  </p>
+                )}
               </figure>
               <p ref={linkEl} className={styles.link}>
                 {link}
               </p>
-              <div className={styles.linkActions}>
-                <Button disabled={updating} onClick={() => void copy()}>
-                  {copied ? 'Copied' : 'Copy link'}
-                </Button>
-                <Button disabled={updating} onClick={() => void saveQr()}>
-                  Save QR
-                </Button>
-              </div>
+              <Button
+                className={styles.actionButton}
+                disabled={updating}
+                onClick={() => void copy()}
+              >
+                {copied ? 'Copied' : 'Copy link'}
+              </Button>
               {copyError !== null && (
-                <p role="alert" className={styles.error}>
+                <p role="alert" className={`${styles.error} ${styles.actionError}`}>
                   {copyError}
-                </p>
-              )}
-              {saveError !== null && (
-                <p role="alert" className={styles.error}>
-                  {saveError}
                 </p>
               )}
             </div>

@@ -1063,14 +1063,25 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(count(markup, 'aria-label="Stop tracking Bali Trip"')).toBe(1);
   });
 
-  it('offers Save QR beside Copy link, sharing the file where the phone can and downloading elsewhere (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
+  it('offers Save QR under the QR caption, centred and as wide as Copy link, sharing the file where the phone can and downloading elsewhere (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
     const dialog = css('./InviteMembersDialog.tsx');
     expect(dialog).toContain('Save QR');
     expect(dialog).toContain('navigator.share({ files: [qrFile], title })');
     expect(dialog).toContain("'AbortError'");
     expect(dialog).toContain("'QR image downloaded'");
     expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
-    expect(dialog).toMatch(/<Button disabled=\{updating\} onClick=\{\(\) => void saveQr\(\)\}>/);
+    // Save QR sits inside the figure, after the caption, and Copy link follows the link text.
+    expect(dialog).toMatch(
+      /<\/figcaption>\s*<Button[^>]*className=\{styles\.actionButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}/,
+    );
+    expect(dialog).toMatch(
+      /\{link\}\s*<\/p>\s*<Button[^>]*className=\{styles\.actionButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}/,
+    );
+    expect(dialog).not.toContain('linkActions');
+    // One shared width, centred, so the two buttons match.
+    expect(css('./InviteMembersDialog.module.css')).toMatch(
+      /\.actionButton \{[^}]*align-self: center;[^}]*width: 8rem;/,
+    );
   });
 
   it('says Resetting… and dims the old link while a reset runs', () => {
