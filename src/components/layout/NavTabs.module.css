@@ -282,13 +282,16 @@
     color: var(--text);
   }
 
-  /* Grey rounded background, saturated green icon and label (owner feedback round 3). The grey is
-     --border, not --border2: --accent-strong is about 5.4:1 on it, but only about 4.2:1 on
-     --border2, under 4.5:1 at 11px. The label is 600 and the icon's stroke heavier than the
-     default 1.8, so the glyph reads bolder too. Tab widths come from flex: 1 1 0 above, not from
-     the label, so the heavier weight cannot make the bar jump when the tab changes. */
+  /* Light green rounded background, saturated green icon and label (owner feedback round 4; the grey
+     of round 3 read as pale white). A 22% mix of --accent over the bar's --surface, which shows
+     clearly where --accent-bg would not (1.42:1 against the bar, against 1.16:1). --accent-strong
+     is about 4.9:1 on it, above 4.5:1 at 11px. The solid line is the fallback for a browser without
+     color-mix. The label is 600 and the icon's stroke heavier than the default 1.8, so the glyph
+     reads bolder too. Tab widths come from flex: 1 1 0 above, not from the label, so the heavier
+     weight cannot make the bar jump when the tab changes. */
   .bar .active {
-    background: var(--border);
+    background: #273d38;
+    background: color-mix(in srgb, var(--accent) 22%, var(--surface));
     color: var(--accent-strong);
     font-weight: 600;
   }

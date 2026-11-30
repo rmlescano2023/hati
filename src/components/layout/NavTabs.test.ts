@@ -81,13 +81,14 @@ describe('NavTabs phone tab bar', () => {
     expect(rest).not.toMatch(/\.newWide\b/);
   });
 
-  it("gives the active tab a saturated green on --border, which keeps the label at 4.5:1", () => {
+  it("gives the active tab a saturated green on a light green tint, which keeps the label at 4.5:1", () => {
     const css = readFileSync(resolve(__dirname, 'NavTabs.module.css'), 'utf8').replace(
       /\/\*[\s\S]*?\*\//g,
       '',
     );
     const active = css.match(/\.bar \.active \{([^}]*)\}/)?.[1] ?? '';
-    expect(active).toContain('background: var(--border);');
+    expect(active).toContain('background: #273d38;');
+    expect(active).toContain('background: color-mix(in srgb, var(--accent) 22%, var(--surface));');
     expect(active).toContain('color: var(--accent-strong);');
     expect(active).toContain('font-weight: 600;');
     expect(css).toMatch(/\.bar \.active \.tabIcon \{\s*stroke-width: 2\.25;/);

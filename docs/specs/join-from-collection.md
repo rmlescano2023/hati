@@ -1820,3 +1820,23 @@ session tab bar, inactive tabs, New or the menu. No schema, API or dependency ch
 - **No width jump:** tab widths come from `flex: 1 1 0` with `min-width: 0` on `.bar .tab`, not from the
   label's width, so the 600 weight cannot move the bar when the active tab changes.
 - **Test:** `NavTabs.test.ts` pins the active rule's tokens.
+
+## 15a. Owner feedback round 4 (2026-12-01)
+
+The owner, on the same phone bar: "the background of a clicked icon in the nav bar should not be pale
+white, it should have a light green accent too." Only the active tab's background changes; the
+`--accent-strong` icon and label, the 600 weight and the 2.25 stroke stay. Phone bar only (`.bar`
+scope), no change to the desktop tabs, the session tab bar, inactive tabs, New or the menu.
+
+| | Round 3 | Now |
+|---|---|---|
+| Active background | `--border` (#2e333c) | `color-mix(in srgb, var(--accent) 22%, var(--surface))`, which is #273d38 |
+| Fallback before it | none | `background: #273d38;`, for a browser without `color-mix` |
+
+- **Contrast** (WCAG, computed): `--accent-strong` on #273d38 is **4.93:1**, above 4.5:1 for the 11px
+  label, so the label stays `--accent-strong`. `--accent-text` would be 6.51:1 and is not needed. The
+  tint against the bar's `--surface` is 1.42:1. `--accent-bg` (#1a2f26) gives only 1.16:1 against
+  the bar, too subtle, so it is not used.
+- **Support:** `color-mix` is already used in `LineRow.module.css`; it is in iOS Safari 16.2+ and current
+  Chrome.
+- **Test:** `NavTabs.test.ts` pins the fallback and the `color-mix` line.
