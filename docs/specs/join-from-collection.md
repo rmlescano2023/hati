@@ -1911,3 +1911,20 @@ Only `JoinSessionDialog.tsx` and the paste message in `joinInput.ts` change.
   `join-from-collection-requirements.md`, which are left as written when they were first drafted.
 - **The not-an-invite-link message** now ends "...or upload the QR code." so it names the same button.
 - **Test:** `JoinSessionDialog.test.ts` pins "Upload QR code"; `joinInput.test.ts` pins the message.
+
+## 15f. Owner feedback round 9 (2026-12-01)
+
+The owner, about the "+ New Session" prompt (`NewSessionDialog.tsx`): it takes the New Collection
+dialog's look. Only that dialog and its stylesheet change.
+
+- **Title:** "New Session", in the New Collection title's style (`--accent-text`, 18px, weight 600),
+  shared by importing `.title` from `JoinSessionDialog.module.css` next to the confirm title rather
+  than copying the values. It is still the dialog's `aria-labelledby` target (`new-session-title`).
+- **Line under it:** "Add session name" replaces the old heading text "Name your session", in New
+  Collection's grey subtitle style (`.subtitle`, `--text2`). It is a `<label>` for the box, so it
+  replaces the box's `aria-label="Session name"`. The box's own 6px top margin goes, so the label
+  sits close to its field as the label does in New Collection.
+- **Placeholder:** "e.g. Boracay trip", not "e.g. Bali trip".
+- **Unchanged:** naming stays optional, Create is always enabled, and focus and dismiss work as before.
+  The new copy supersedes "Name your session" and "e.g. Bali trip" wherever `session-names.md`
+  quotes them, which is left as written when it was first drafted.
