@@ -110,6 +110,13 @@
   min-width: 0;
 }
 
+/* Copy link and Save QR side by side, wrapping if a narrow dialog can't fit both. */
+.linkActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* While a new link is on its way, the old one is shown but dimmed and can't be tapped. */
 .updating {
   opacity: 0.45;

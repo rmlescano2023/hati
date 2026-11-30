@@ -3,12 +3,15 @@ import { Button } from '../shared/Button';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { ModalDialog } from '../shared/ModalDialog';
 import { QrCode } from './QrCode';
+import { canShareFile, makeQrPng } from './saveQr';
 import { useInvites } from '../../hooks/useInvites';
 import { useSessionsStore } from '../../context/SessionsStoreContext';
+import { downloadBlob } from '../../lib/downloadBlob';
 import { compareNames } from '../../lib/format';
 import { inviteIntro, joinedRowLine, removeMessage } from '../../lib/joinedSessions';
 import { inviteUrl } from '../../lib/joinLink';
 import { sessionDisplayTitle } from '../../lib/sessionLabel';
+import { qrFileName } from '../../lib/soaName';
 import type { Participant, Session } from '../../types';
 import confirmStyles from '../shared/ConfirmDialog.module.css';
 import pickerStyles from './MePicker.module.css';
@@ -34,6 +37,7 @@ export function InviteMembersDialog({ session, onClose }: Props) {
   const { getLink } = useInvites();
   const { removeParticipant } = useSessionsStore();
   const title = sessionDisplayTitle(session);
+  const fileName = qrFileName(session.name, (session.closedAt ?? session.createdAt).slice(0, 10));
 
   const [link, setLink] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -44,6 +48,11 @@ export function InviteMembersDialog({ session, onClose }: Props) {
   const [error, setError] = useState<string | null>(null);
   // Shown by the Copy button it is about, not down with the other errors.
   const [copyError, setCopyError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // The QR image, drawn as soon as the link loads so the Save QR tap can share it at once. It
+  // remembers which link it shows, so a reset can never save the old code.
+  const [qr, setQr] = useState<{ link: string; file: File } | null>(null);
+  const qrFile = qr !== null && qr.link === link ? qr.file : null;
   const [busy, setBusy] = useState(false);
   // True while a new link is being fetched, so the old link and QR read as updating.
   const [updating, setUpdating] = useState(false);
@@ -79,6 +88,21 @@ export function InviteMembersDialog({ session, onClose }: Props) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (link === null) return;
+    let live = true;
+    makeQrPng(link, title, fileName).then(
+      (file) => {
+        if (live && alive.current) setQr({ link, file });
+      },
+      // Left for the tap to try again, which reports it if it fails too.
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [link, title, fileName]);
+
   const participants = [...(list ?? session.participants ?? [])].sort((a, b) =>
     compareNames(a.member, b.member),
   );
@@ -96,6 +120,27 @@ export function InviteMembersDialog({ session, onClose }: Props) {
       // No clipboard, or it refused: leave the link selected for the user to copy.
       setCopyError("Couldn't copy. Select the link and copy it yourself.");
       if (linkEl.current) window.getSelection()?.selectAllChildren(linkEl.current);
+    }
+  };
+
+  const saveQr = async () => {
+    if (link === null) return;
+    setSaveError(null);
+    // The first await is the share itself, so it still counts as the tap's own action on iOS.
+    if (qrFile !== null && canShareFile(qrFile)) {
+      try {
+        await navigator.share({ files: [qrFile], title });
+        return;
+      } catch (err) {
+        // Dismissing the sheet is a choice, not a failure. Anything else falls back to a download.
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      }
+    }
+    try {
+      downloadBlob(qrFile ?? (await makeQrPng(link, title, fileName)), fileName);
+      setNote('QR image downloaded');
+    } catch {
+      setSaveError("Couldn't save the QR. Try again.");
     }
   };
 
@@ -180,14 +225,22 @@ export function InviteMembersDialog({ session, onClose }: Props) {
               <p ref={linkEl} className={styles.link}>
                 {link}
               </p>
-              <div>
+              <div className={styles.linkActions}>
                 <Button disabled={updating} onClick={() => void copy()}>
                   {copied ? 'Copied' : 'Copy link'}
+                </Button>
+                <Button disabled={updating} onClick={() => void saveQr()}>
+                  Save QR
                 </Button>
               </div>
               {copyError !== null && (
                 <p role="alert" className={styles.error}>
                   {copyError}
+                </p>
+              )}
+              {saveError !== null && (
+                <p role="alert" className={styles.error}>
+                  {saveError}
                 </p>
               )}
             </div>
