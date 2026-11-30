@@ -56,7 +56,7 @@ No schema, API, money or dependency change.
 | Lib (new) | `src/lib/finishSoa.ts` (+ `finishSoa.test.ts`) | `runFinishSoa` (the sequencing) and `createFinishSoaJobs` (a tiny per-session status store). Pure: no React, no DOM, no fetch. |
 | Hook (new) | `src/hooks/useFinishSoa.ts` | The app's one `finishSoaJobs` instance and `useFinishSoa(sessionId)`, built on `useSyncExternalStore`. |
 | Lib (new) | `src/lib/qrImage.ts` (+ `qrImage.test.ts`) | Pure layout helpers for the QR PNG: `qrImageScale`, `wrapTitle`. |
-| Lib | `src/lib/soaName.ts` (+ `soaName.test.ts`) | Extract the cleaning in `soaFileName` into `fileSafeName(name)`, and add `qrFileName(name, date)`. `soaFileName`'s output is unchanged. |
+| Lib | `src/lib/soaName.ts` (+ `soaName.test.ts`) | Extract the cleaning in `soaFileName` into `fileSafeName(name)`, and add `qrFileName(name, date)`. `soaFileName`'s output is unchanged. (Round 10 later dropped the date from named files; see `join-from-collection.md` section 15g.) |
 | Lib (new) | `src/lib/downloadBlob.ts` | `downloadBlob(blob, fileName)`: the temporary `<a download>` click and the delayed revoke, moved out of `downloadSoa` so Save QR reuses them. |
 | PDF | `src/pdf/downloadSoa.ts` | Call `downloadBlob(blob, soaFileName(...))` in place of its inline anchor code. Fix the `inviteUrl` doc comment ("only History passes it" is stale). |
 | App | `src/App.tsx` | `startFinishSoa(session, closeSaved)` next to `inviteUrlFor`. `SessionWorkspace`'s `onClosed` receives `closeSaved` and starts the job before `setScreen`. |
@@ -467,7 +467,9 @@ primary in the row is Share. Tab order is the DOM order, which matches the visua
   become one hyphen, then leading marks are stripped, hyphens trimmed, and the result cut to 40
   code points. It returns `''` when nothing usable is left.
 - `soaFileName` becomes `const s = fileSafeName(name); return s ? `Hati-SOA-${s}-${suffix}.pdf` :
-  `Hati-SOA-${suffix}.pdf``, with exactly the same output as before.
+  `Hati-SOA-${suffix}.pdf``, with exactly the same output as before. (Superseded in owner feedback
+  round 10: a named file is now `Hati-SOA-<name>.pdf`, with no date; see `join-from-collection.md`
+  section 15g.)
 - `qrFileName(name: string | null, date: string): string` returns `Hati-QR-<clean>.png`, or
   `Hati-QR-<date>.png` when the cleaned name is empty (A22).
 
@@ -594,7 +596,7 @@ before it's built, write the test first.
 
 - `src/lib/soaName.test.ts`: add `qrFileName` cases (named, unnamed, nothing usable left, which
   gives the dated form). The existing `soaFileName` cases must pass unchanged, which proves the
-  extraction changed nothing.
+  extraction changed nothing. (Round 10 changed the named cases to drop the date.)
 - `src/components/onboarding/steps.test.ts`: add one test that the `tab-summary` step's `content` is
   the A12 sentence and its target is still `tab-summary` (AC-1.11).
 - `src/components/collection/joinedCards.test.ts`:

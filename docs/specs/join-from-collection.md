@@ -1928,3 +1928,16 @@ dialog's look. Only that dialog and its stylesheet change.
 - **Unchanged:** naming stays optional, Create is always enabled, and focus and dismiss work as before.
   The new copy supersedes "Name your session" and "e.g. Bali trip" wherever `session-names.md`
   quotes them, which is left as written when it was first drafted.
+
+## 15g. Owner feedback round 10 (2026-12-01)
+
+The owner: the SOA file name is too long. Only `soaFileName` in `src/lib/soaName.ts` changes.
+
+- **Named session:** the date is dropped, so the file is `Hati-SOA-<name>.pdf`, for example
+  `Hati-SOA-MCR-Weekend.pdf`. The name is cleaned as before (`fileSafeName`).
+- **No usable name** (unnamed, or nothing file-safe left): `Hati-SOA-<date>.pdf`, the same as today.
+- **Same shape as `qrFileName`:** `Hati-SOA-${fileSafeName(name) || date}.pdf`. The signature is
+  unchanged, so the card, History detail and the finish-session job still pass the date for the
+  fallback. The new name supersedes `Hati-SOA-<name>-<date>.pdf` wherever `session-names.md` or the README
+  quote it, which are left as written when first drafted. `finish-downloads-soa.md` carries a note.
+- **Test:** `soaName.test.ts` pins named files with no date, and the dated fallback.

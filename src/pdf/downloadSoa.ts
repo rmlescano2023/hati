@@ -9,9 +9,10 @@ type Args = {
   members: string[];
   records: PurchaseRecord[];
   /**
-   * Tail of the filename, after `Hati-SOA-`. Defaults to today's date; History
-   * passes the exported range instead, so a statement is identifiable by the
-   * period it covers rather than the day it happened to be generated.
+   * The date in the filename, used only when the session has no usable name.
+   * Defaults to today's date; History passes the day the session closed
+   * instead, so a statement is identifiable by the day it covers rather than
+   * the day it happened to be generated.
    */
   fileNameSuffix?: string;
   /** The session's name, for the page-1 heading and the file name; null when unnamed. */

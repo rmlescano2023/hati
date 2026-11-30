@@ -84,12 +84,13 @@ export function fileSafeName(name: string | null): string {
 }
 
 /**
- * The SOA's file name: `Hati-SOA-<name>-<suffix>.pdf`, or `Hati-SOA-<suffix>.pdf`
- * when the session is unnamed or its name has nothing file-safe in it.
+ * The SOA's file name: `Hati-SOA-<name>.pdf`, or `Hati-SOA-<date>.pdf` when the
+ * session is unnamed or its name has nothing file-safe in it. A named file has
+ * no date, because the name already tells statements apart and keeps the file
+ * name short.
  */
-export function soaFileName(name: string | null, suffix: string): string {
-  const s = fileSafeName(name);
-  return s ? `Hati-SOA-${s}-${suffix}.pdf` : `Hati-SOA-${suffix}.pdf`;
+export function soaFileName(name: string | null, date: string): string {
+  return `Hati-SOA-${fileSafeName(name) || date}.pdf`;
 }
 
 /** The saved invite QR's file name: `Hati-QR-<name>.png`, or `Hati-QR-<date>.png` with no usable name. */
