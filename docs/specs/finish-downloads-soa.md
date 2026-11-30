@@ -534,8 +534,9 @@ navigator.canShare === 'function' && navigator.canShare({ files: [file] })`.
   ```
 
 - Markup (owner feedback round 2, 2026-12-01, replacing round 1's): inside `link !== null &&
-  !loading`, the `<figure>` holds the `<figcaption>` first, "Friends can scan this QR to join, or
-  you can send them the QR or the invite link.", then the `<QrCode>`. After the figure comes
+  !loading`, the `<figure>` holds the `<figcaption>` first, "Scan to join. Not together? Send the
+  QR or the invite link instead." (wording from owner feedback round 3, 2026-12-01), then the
+  `<QrCode>`. After the figure comes
   `<div className={styles.buttonRow}>` with Save QR on the left and Copy on the right, both
   `className={styles.rowButton}` and `disabled={updating}`; Copy reads `copied ? 'Copied' : 'Copy
   invite link'` and adds `styles.copied` while `copied`. `{saveError}` and `{copyError}` follow the

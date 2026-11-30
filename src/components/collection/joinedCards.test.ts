@@ -1075,7 +1075,7 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
     // The line comes first in the figure, then the QR.
     expect(dialog).toMatch(
-      /<figure[^>]*>\s*<figcaption[^>]*>\s*Friends can scan this QR to join, or you can send them the QR or the invite link\.\s*<\/figcaption>\s*<QrCode /,
+      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan to join\. Not together\? Send the QR or the invite link instead\.\s*<\/figcaption>\s*<QrCode /,
     );
     expect(dialog).not.toContain('Scan with a phone camera to join.');
     // Then one row: Save QR on the left, Copy invite link on the right, both dimmed by `updating`.

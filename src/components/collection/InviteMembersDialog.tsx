@@ -225,7 +225,7 @@ export function InviteMembersDialog({ session, onClose }: Props) {
             >
               <figure className={styles.qrFigure}>
                 <figcaption className={styles.qrCaption}>
-                  Friends can scan this QR to join, or you can send them the QR or the invite link.
+                  Scan to join. Not together? Send the QR or the invite link instead.
                 </figcaption>
                 <QrCode text={link} label={`QR code for the invite link to ${title}`} />
               </figure>
