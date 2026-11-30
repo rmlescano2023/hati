@@ -1,9 +1,10 @@
-import { Children, type ReactElement } from 'react';
+import { Children, isValidElement, type ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
-import { Link, Path, Svg } from '@react-pdf/renderer';
+import { Link, Path, Svg, View } from '@react-pdf/renderer';
 import { InviteBlock, OwedMatrixSection, SoaDocument } from './SoaDocument';
+import { NetBalancesSection } from './SettlementSection';
 import { breakdownPage } from './layout';
-import { elementsOf, includes, monoCells, textCells } from './pdfTree.testutil';
+import { elementsOf, flatten, includes, monoCells, textCells } from './pdfTree.testutil';
 import { styles } from './styles';
 import { encodeQr, qrPath } from '../lib/qr';
 import { QR_GOLDEN } from '../lib/qr.fixtures';
@@ -181,5 +182,31 @@ describe('the invite block (US-31, US-33)', () => {
     const lines = mono[0].text.split('\n');
     expect(lines).toHaveLength(2);
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(72);
+  });
+});
+
+describe('NetBalancesSection (owner feedback round 11)', () => {
+  const grid = (count: number) => {
+    const section = NetBalancesSection({
+      balances: membersOf(count).map((member) => ({ member, amount: 10 })),
+    });
+    // The section's children are the title and then the grid of cards.
+    const children = Children.toArray(section.props.children as never);
+    return children.find(
+      (c): c is ReactElement<{ children: unknown; style: never }> =>
+        isValidElement(c) && c.type === View,
+    )!;
+  };
+
+  it('centres the cards on the page, so a short or wrapped last row is centred', () => {
+    const style = flatten(grid(3).props.style);
+    expect(style.justifyContent).toBe('center');
+    expect(style.flexDirection).toBe('row');
+    expect(style.flexWrap).toBe('wrap');
+  });
+
+  it('keeps the cards a quarter of the row wide, one per member', () => {
+    expect(flatten(styles.netCard).width).toBe('25%');
+    expect(Children.count(grid(5).props.children as never)).toBe(5);
   });
 });

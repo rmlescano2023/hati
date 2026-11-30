@@ -1941,3 +1941,14 @@ The owner: the SOA file name is too long. Only `soaFileName` in `src/lib/soaName
   fallback. The new name supersedes `Hati-SOA-<name>-<date>.pdf` wherever `session-names.md` or the README
   quote it, which are left as written when first drafted. `finish-downloads-soa.md` carries a note.
 - **Test:** `soaName.test.ts` pins named files with no date, and the dated fallback.
+
+## 15h. Owner feedback round 11 (2026-12-01)
+
+The owner: Net Balances components in the SOA should be centered. Only `netGrid` in
+`src/pdf/styles.ts` changes.
+
+- **Centred cards:** the grid gains `justifyContent: 'center'`, so the cards sit in the middle of the
+  page. Three members no longer leave an empty quarter on the right, and a wrapped last row of one
+  or two cards is centred under the full rows.
+- **Unchanged:** the card width (25%), padding and contents, and the rest of the SOA.
+- **Test:** `SoaDocument.test.ts` pins the centring on the grid and the card width.
