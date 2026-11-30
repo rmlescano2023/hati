@@ -42,7 +42,7 @@ export function JoinSessionDialog({ onInvite, onCancel }: Props) {
 
   useEffect(() => {
     // A phone gets the title, so the keyboard waits until the field is tapped and doesn't cover
-    // Upload QR image. A desktop gets the field, ready to paste into.
+    // Upload QR code. A desktop gets the field, ready to paste into.
     if (window.matchMedia('(max-width: 640px)').matches) titleRef.current?.focus();
     else inputRef.current?.focus();
   }, []);
@@ -132,7 +132,7 @@ export function JoinSessionDialog({ onInvite, onCancel }: Props) {
           disabled={reading}
           onClick={() => fileRef.current?.click()}
         >
-          Upload QR image
+          Upload QR code
         </Button>
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => void pick(e)} />
         <div className={confirm.actions}>

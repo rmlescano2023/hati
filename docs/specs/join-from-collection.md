@@ -1900,3 +1900,14 @@ The owner, about the New Collection dialog: highlight the title, and shorten the
   section 6 and R8 in section 13.2) and the requirements line in `join-from-collection-requirements.md`,
   which are left as written when they were first drafted.
 - **Test:** `JoinSessionDialog.test.ts` pins the new hint line and the title's colour, size and weight.
+
+## 15e. Owner feedback round 8 (2026-12-01)
+
+The owner, about the New Collection dialog: the button reads "Upload QR code", not "Upload QR image".
+Only `JoinSessionDialog.tsx` and the paste message in `joinInput.ts` change.
+
+- **The new label supersedes the old one** wherever this spec quotes "Upload QR image" (the dialog
+  mock-up and component sketch in section 6, the test table in section 13, and the copy list) and in
+  `join-from-collection-requirements.md`, which are left as written when they were first drafted.
+- **The not-an-invite-link message** now ends "...or upload the QR code." so it names the same button.
+- **Test:** `JoinSessionDialog.test.ts` pins "Upload QR code"; `joinInput.test.ts` pins the message.

@@ -4,7 +4,7 @@ import { JOIN_INPUT_MESSAGES, QR_SCAN_MAX_SIDE, QR_UPLOAD_MAX_BYTES, scanSize } 
 describe('JOIN_INPUT_MESSAGES', () => {
   it('has the agreed texts, exactly', () => {
     expect(JOIN_INPUT_MESSAGES).toEqual({
-      notInviteLink: "That isn't a Hati invite link. Paste the whole link, or upload the QR image.",
+      notInviteLink: "That isn't a Hati invite link. Paste the whole link, or upload the QR code.",
       noQr: "Couldn't find a QR code in that image. Try a clearer screenshot, or paste the link instead.",
       notInviteQr: "That QR code isn't a Hati invite.",
       badImage: "Couldn't open that image. Try a screenshot saved as PNG or JPEG.",

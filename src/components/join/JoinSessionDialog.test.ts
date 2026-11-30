@@ -47,8 +47,8 @@ describe('JoinSessionDialog markup', () => {
     expect(tagWith('id="join-session-link"')).toContain('<input');
   });
 
-  it('offers Upload QR image, Cancel and a disabled Continue', () => {
-    expect(markup).toContain('Upload QR image');
+  it('offers Upload QR code, Cancel and a disabled Continue', () => {
+    expect(markup).toContain('Upload QR code');
     expect(markup).toContain('>Cancel<');
     expect(markup).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Continue<\/button>/);
   });
