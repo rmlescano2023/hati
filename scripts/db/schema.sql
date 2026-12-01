@@ -83,6 +83,12 @@ alter table expense_sessions add column if not exists invite_token text;
 create unique index if not exists expense_sessions_invite_token_idx
   on expense_sessions (invite_token) where invite_token is not null;
 
+-- The date the organizer asked everyone to pay by: a calendar day with no time or time zone, so
+-- every screen shows the same day wherever it is read. Null means none, which is what every
+-- existing session has. Only the save that finishes the session and the organizer's due-date
+-- PATCH write it; every other save leaves it as stored.
+alter table expense_sessions add column if not exists due_date date;
+
 create table if not exists purchase_records (
   id         text primary key,          -- keeps the existing "rec_xxx" ids
   session_id text not null references expense_sessions (id) on delete cascade,
