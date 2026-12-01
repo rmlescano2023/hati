@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadSessions } from '../../api/_shared';
+import { stateText } from './joinedSessions';
 
 /**
  * RC-1, the privacy-sensitive path: what a participant is sent. `@vercel/postgres` is faked, so
@@ -50,6 +51,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   activity_at: null,
   me: 'Ana',
   finished_with_collection: true,
+  due_date: null,
   ...over,
 });
 
@@ -169,6 +171,54 @@ describe('loadSessions', () => {
     db.joined = [];
     expect(await loadSessions('user_a', null, true)).toEqual([]);
     expect(sent('from purchase_records')).toHaveLength(0);
+  });
+
+  describe('the due date', () => {
+    it('is read as text in both queries, so no time zone can shift the day', async () => {
+      await loadSessions('user_b', null, true);
+      expect(sent('from expense_sessions where user_id')[0].text).toContain(
+        'due_date::text as due_date',
+      );
+      expect(joinedQuery()[0].text).toContain('s.due_date::text as due_date');
+    });
+
+    it('comes out as dueDate on owned and joined sessions, null for none', async () => {
+      db.owned = [row('own_1', { due_date: '2026-12-15' }), row('own_2')];
+      db.joined = [{ ...db.joined[0], due_date: '2026-12-20' }];
+      const sessions = await loadSessions('user_a', null, true);
+      expect(sessions.map((s) => [s.id, s.dueDate])).toEqual([
+        ['own_1', '2026-12-15'],
+        ['own_2', null],
+        ['joined_1', '2026-12-20'],
+      ]);
+    });
+
+    it('survives the participant view without changing what a participant is sent', async () => {
+      db.joined = [{ ...db.joined[0], due_date: '2026-12-20' }];
+      const joined = (await loadSessions('user_b', null, true)).find((s) => s.id === 'joined_1')!;
+      expect(joined.dueDate).toBe('2026-12-20');
+      expect(joined.participants).toEqual([]);
+      expect(joined.me).toBe('Ben');
+    });
+
+    it('changes what the change check hashes, for the organizer and for a participant', async () => {
+      const before = stateText(await loadSessions('user_a', null, true));
+      db.owned = [row('own_1', { due_date: '2026-12-15' })];
+      db.joined = [{ ...db.joined[0], due_date: '2026-12-15' }];
+      const after = stateText(await loadSessions('user_a', null, true));
+      expect(after).not.toBe(before);
+
+      const participantBefore = stateText(await loadSessions('user_b', null, true));
+      db.joined = [{ ...db.joined[0], due_date: '2026-12-16' }];
+      expect(stateText(await loadSessions('user_b', null, true))).not.toBe(participantBefore);
+    });
+
+    it("leaves an unrelated account's list as it was", async () => {
+      db.owned = [];
+      db.joined = [];
+      const before = stateText(await loadSessions('user_c', null, true));
+      expect(stateText(await loadSessions('user_c', null, true))).toBe(before);
+    });
   });
 
   describe('claims (RC-1, extended)', () => {

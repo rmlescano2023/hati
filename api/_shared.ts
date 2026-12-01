@@ -63,6 +63,8 @@ type SessionRow = {
   activity_at: Date | string | null;
   me: string | null;
   finished_with_collection: boolean | null;
+  /** Always text, as the record date is: see the cast in the query. */
+  due_date: string | null;
 };
 
 type RecordRow = {
@@ -269,8 +271,9 @@ export async function loadSessions(
   joined = false,
 ): Promise<Session[]> {
   const { rows: ownedRows } = await pool.sql<SessionRow>`
+    -- due_date is cast to text for the same reason as the record date in loadContent.
     select id, status, created_at, closed_at, members, name, activity_at, me,
-           finished_with_collection
+           finished_with_collection, due_date::text as due_date
     from expense_sessions
     where user_id = ${userId} and (${only}::text is null or id = ${only})
     order by created_at`;
@@ -281,7 +284,8 @@ export async function loadSessions(
     ? (
         await pool.sql<JoinedRow>`
           select s.id, s.status, s.created_at, s.closed_at, s.members, s.name, s.activity_at,
-                 s.finished_with_collection, p.member, u.display_name as organizer_name,
+                 s.finished_with_collection, s.due_date::text as due_date, p.member,
+                 u.display_name as organizer_name,
                  s.me as organizer_me, u.nicknames as organizer_nicknames
           from session_participants p
           join expense_sessions s on s.id = p.session_id
@@ -310,6 +314,8 @@ export async function loadSessions(
     activityAt: s.activity_at === null ? null : iso(s.activity_at),
     me,
     finishedWithCollection: s.finished_with_collection === true,
+    // Always sent, null for none, so the change check sees the date go on and off.
+    dueDate: s.due_date,
     payments: content.payments.get(s.id) ?? [],
   });
 
