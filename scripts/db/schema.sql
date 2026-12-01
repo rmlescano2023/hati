@@ -85,8 +85,8 @@ create unique index if not exists expense_sessions_invite_token_idx
 
 -- The date the organizer asked everyone to pay by: a calendar day with no time or time zone, so
 -- every screen shows the same day wherever it is read. Null means none, which is what every
--- existing session has. Only the save that finishes the session and the organizer's due-date
--- PATCH write it; every other save leaves it as stored.
+-- existing session has. Only the save that finishes the session writes it; nothing changes it
+-- after that.
 alter table expense_sessions add column if not exists due_date date;
 
 create table if not exists purchase_records (

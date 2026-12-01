@@ -17,7 +17,7 @@ import {
   type CollectionLine,
 } from '../../lib/collection';
 import type { Claim } from '../../types';
-import { canEditDueDate, dueDisplay } from '../../lib/dueDate';
+import { dueDisplay } from '../../lib/dueDate';
 import { formatLocalDate, formatLocalDateTime, sortNames, todayIso } from '../../lib/format';
 import { createId } from '../../lib/id';
 import { useFinishSoa } from '../../hooks/useFinishSoa';
@@ -35,7 +35,6 @@ import {
 import { isPracticeId } from '../../lib/practiceId';
 import { sessionDisplayTitle } from '../../lib/sessionLabel';
 import { ChangeMeDialog } from './ChangeMeDialog';
-import { DueDateButton } from './DueDateDialog';
 import { InviteMembersDialog } from './InviteMembersDialog';
 import { StopTrackingButton } from './StopTrackingButton';
 import { ExportSoaButton } from '../summary/ExportSoaButton';
@@ -198,7 +197,7 @@ export function CollectionCard({
   const [inviting, setInviting] = useState(false);
   const finished = `Finished ${formatLocalDate(session.closedAt ?? session.createdAt)}`;
   // Read at render, so a card left open overnight turns overdue without a reload (A17).
-  const due = dueDisplay(session, todayIso(), 'short');
+  const due = dueDisplay(session, todayIso());
   const bodyId = useId();
   const setup = card.bucket === 'needsSetup';
   // Only a card placed automatically by the profile name says nothing about who
@@ -236,14 +235,26 @@ export function CollectionCard({
   const summary = (
     <span className={styles.titles}>
       <span className={styles.title}>{title}</span>
-      <span className={styles.meta}>{finished}</span>
-      {joined && <span className={styles.meta}>{sharedByLine(session.organizerName ?? null)}</span>}
-      {/* Inside the header button, so its name includes it. "Overdue" is said in words, so colour is never the only cue. */}
-      {due !== null && (
-        <span className={`${styles.meta} ${styles.due} ${due.overdue ? styles.overdue : ''}`}>
-          {due.text}
+      {/* Finished and the due pill share a line where it fits. When it doesn't, the pill wraps as a
+          whole onto its own line and the bar is clipped with it, as MoneySummary does with its dot.
+          The bar is decoration: the two parts are separate items, so the header button's name reads
+          "Finished … Due …" without it. "Overdue" is said in words, so colour is never the only cue. */}
+      <span className={`${styles.meta} ${styles.dates}`}>
+        <span className={styles.datesRow}>
+          <span className={styles.finished}>{finished}</span>
+          {due !== null && (
+            <span className={styles.dueSide}>
+              <span aria-hidden="true" className={styles.dueSep}>
+                |
+              </span>
+              <span className={`${styles.due} ${due.overdue ? styles.overdue : ''}`}>
+                {due.text}
+              </span>
+            </span>
+          )}
         </span>
-      )}
+      </span>
+      {joined && <span className={styles.meta}>{sharedByLine(session.organizerName ?? null)}</span>}
       {summaryDetail(card, expanded)
         .filter((part) => part !== '')
         .map((part) => (
@@ -327,7 +338,6 @@ export function CollectionCard({
       {expandable && expanded && setup && (
         <div id={bodyId} className={styles.body}>
           <ForOthers card={card} title={title} onPaid={onPaid} onAnnounce={onAnnounce} />
-          {canEditDueDate(session) && <DueDateButton session={session} title={title} />}
           <NeedsSetup card={card} onPlaced={onPlaced} extra={alreadySettled('md')} />
           {/* A card still in Needs setup can't be exported or shared yet, so it only gets the details (Q2). */}
           {onViewDetails && !isPracticeId(session.id) && (
@@ -478,8 +488,6 @@ export function CollectionCardBody({
       ) : (
         hasLine && <YouAre card={card} title={title} onChanged={onChanged} />
       )}
-      {/* Outside the lines and Mark all, so it is never inside a tour target. History detail has its own in the header. */}
-      {!inHistory && canEditDueDate(session) && <DueDateButton session={session} title={title} />}
       {groups
         .filter((g) => g.lines.length > 0)
         .map((group) => (

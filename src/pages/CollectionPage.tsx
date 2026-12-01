@@ -418,7 +418,7 @@ export function CollectionPage({
     <>
       {total === 0 ? (
         <>
-          <div className={styles.helpRow}>{help}</div>
+          {/* "Need help?" is left out with no cards: the guide is a walk through cards, and there are none to walk through. */}
           {/* The card that moved may have been the last one, so its notice is here too. */}
           {movedNotice}
           {/* After a failed load the banner speaks instead of an empty state. */}

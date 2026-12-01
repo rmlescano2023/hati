@@ -864,3 +864,505 @@ Risk is low to medium. The data change is a single nullable column, and the risk
    The ones you are most likely to have a view on:
    - S7: History detail's button on its own row under the "Finished …" line;
    - S9: "Remove due date" as a plain button at the left of the actions.
+
+## 13. Addendum (2026-12-01): due date is final, card line, empty Collection help
+
+Status: **waiting for the owner's go.** Branch `due-date-final`, made from `origin/main` at
+`d0bab34` (PR #183 merged). Size: **small to medium**, low risk: mostly deletions, one CSS layout
+on the card, and one move on the empty Collection page. **No schema change** (`due_date` stays as
+it is, nothing to apply to Neon) and **no new dependency**. No `data-tour` target is touched.
+
+Source: the owner-approved brief of 2026-12-01 (three follow-ups to PR #183, on qat, not yet on
+uat). Its decisions are settled and this section only says how to build them:
+
+1. The Collection card shows `Finished December 1, 2026 | Due December 8, 2026` on one line, with
+   Due as an amber pill in bold, red as `Overdue since …` by the existing rule.
+2. On an empty Collection, "Need help?" sits centred under "+ New Collection", or under the
+   description in "All settled".
+3. The due date chosen at Finish is final: nobody can add, change or remove it afterwards, in the
+   app or through the API.
+
+### 13.1 What this supersedes
+
+The rest of this spec stays in force except:
+
+- **Removed:** S5, S6, S7's button, S9, S10; section 4's `PATCH { dueDate }` contract; 6.1's
+  `setDueDate`; 6.6 entirely; the `DueDateButton` parts of 6.5 and 6.7; `canEditDueDate`,
+  `choiceFor` and `dueSavedText` in section 5; the edit rows of section 8.
+- **Changed:**
+  - 6.5's header line (now 13.4);
+  - `dueDisplay`'s 'short' style (gone, see 13.3);
+  - 6.8's note body (13.7);
+  - BR-D5, which now reads "only the save that finishes the session writes it".
+- **Retired requirements:** AC-4.1 to AC-4.13, the 403 half of AC-5.5 (now a 400, AC-12.5) and
+  BR-D12. AC-3.1, AC-3.4 and AC-3.7 are replaced by AC-10.1, AC-10.4 and AC-10.9.
+
+### 13.2 Spec assumptions (defaults chosen here)
+
+- **S13 The guard is a 400, not a silent ignore.** A `PATCH /api/sessions/:id` whose body has its
+  own `dueDate` key, whatever its value and whatever else it carries, gets **400**
+  `{ error: "A due date can't be changed after Finish.", code: 'due_date_final' }` before any
+  database work. Why not ignore the key:
+  - The only sender is a tab loaded before this deploy, whose `setDueDate` treats any `res.ok` as
+    saved. A 204 would put a date on that screen that the server never stored, until a reload.
+    With a 400, that tab says "Couldn't save the due date" instead, which is the truth.
+  - A body with `dueDate` and `activityAt` together is malformed, and the open's write must never
+    act on it.
+  - It matches the route's rule that the server says no rather than guessing.
+- **S14 The guard check lives in `api/_validate.ts`** as `carriesDueDate(raw)`. It is a 2-line
+  own-key check, kept because the brief removes `isDueDateRequest` and the route still needs to
+  recognise the body to refuse it. The name says what it is now for.
+- **S15 A joined card's line order.** Line 1 is `Finished … | Due …`. "Shared by …" is line 2. The
+  due part therefore moves above "Shared by", where it used to sit below it.
+- **S16 Where the card line shows.** `CollectionCard` renders only on Collection (the organizer's
+  cards, joined cards and the guide's practice cards, which never have a date). The History tab's
+  list uses `SessionCard`, which has never shown a due date. That doesn't change. History detail
+  keeps its `Finished … · Due … · names` line and loses only the button.
+- **S17 Before the first load** (no list yet, or a failed load, with no empty state on screen),
+  "Need help?" keeps its top-right row, as today. So does the profile-error state. Only the two
+  empty states move it.
+- **S18 Hati has one theme.** `src/styles/tokens.css` defines only the dark palette, so there is no
+  second theme to check. The contrast figures in 13.4 are for it.
+
+### 13.3 Layers touched
+
+| Layer | File | Change |
+| --- | --- | --- |
+| Schema | `scripts/db/schema.sql` | **Comment only** above the `due_date` alter: replace "Only the save that finishes the session and the organizer's due-date PATCH write it; every other save leaves it as stored." with "Only the save that finishes the session writes it; nothing changes it after that." No statement changes, nothing to apply. |
+| Types | `src/types/index.ts` | `Session.dueDate` doc: "it is set when the session is finished or later from its card" becomes "it is set only when the session is finished and never changed after". |
+| API | `api/_validate.ts` | Delete `isDueDateRequest` and `parseDueDateInput`. Add `carriesDueDate` (13.5). Keep `finishDueDate`, `isPlainObject` and the `inServerDueRange`/`parseDueDate` import (still used by `finishDueDate`). |
+| API | `api/sessions/[id].ts` | Replace the whole `if (isDueDateRequest(raw)) { … }` block with the guard (13.5). Imports: drop `lockSessionRole`, `isDueDateRequest`, `parseDueDateInput`; add `carriesDueDate`. Top comment (13.5). |
+| Lib | `src/lib/dueDate.ts` | Delete `canEditDueDate`, `dueSavedText`, `choiceFor`. `dueDisplay` loses its `style` parameter and always uses `formatLongDate` (13.4). Imports become `{ isJoined, settlementPairs }` from `./collection.js` and `{ formatLongDate }` from `./format.js`; `isPracticeId` is no longer imported. |
+| Lib | `src/lib/format.ts` | Delete `formatShortDate`, `shortDateFormatter` and `shortDateYearFormatter`: their only callers were the 'short' style and `dueSavedText`. `formatWeekdayDate`, its two formatters and `calendarDate` stay (the Finish dialog's picker uses them). |
+| Lib | `src/lib/whatsNew.ts` | The v3 "Payment due dates." body (13.7). |
+| Client state | `src/hooks/useServerSessions.ts` | Delete `setDueDate` from `SessionsBackend` (with its doc comment), its `useCallback` and its entry in the returned object. `withDeadline`, `WRITE_TIMEOUT_MS`, `settledDuringLoad` and `queue.settled` all have other users and stay. |
+| Client state | `src/hooks/useMemorySessions.ts` | Delete `setDueDate: () => Promise.resolve(false),` and the comment line "It is never finished into History either, so it has no due date to set (A6)." The line above it (BR-G9) stays. |
+| Client state | `src/context/SessionsStoreContext.tsx` | Delete `setDueDate` from `SessionsStoreValue` (with its doc line), the destructure, the value object and the `useMemo` dependency list. |
+| UI | `src/components/collection/DueDateDialog.tsx`, `DueDateDialog.module.css` | **Delete both files.** |
+| UI | `src/components/collection/DueDatePicker.tsx` | Its only caller now is the Finish dialog. Delete the `disabled` prop and its two uses, since only the edit dialog passed it. Make `label: string` required and render its `<span id={labelId}>` unconditionally. Update the doc comments as follows: <ul><li>the component's "shared by the Finish dialog and the edit dialog" becomes "for the Finish dialog";</li><li>`labelId`'s becomes "The id the picker gives its label, which names the group".</li></ul> `FinishSessionDialog.tsx` already passes `label`, so it doesn't change. |
+| UI | `src/components/collection/CollectionCard.tsx` + `.module.css` | The date line (13.4). Delete both `DueDateButton` lines (the Needs setup body and `CollectionCardBody`), with the comment above the second. Delete the `DueDateButton` import and `canEditDueDate` from the `dueDate` import. |
+| UI | `src/pages/HistoryDetailPage.tsx` | Delete the `DueDateButton` import, the `{/* Its own row … */}` comment and the `canEditDueDate(session) && <DueDateButton …/>` line. Import only `dueDisplay`, and call `dueDisplay(session, todayIso())`. The meta line, `HistoryDetailPage.module.css` and its `.overdue` don't change. |
+| UI | `src/pages/CollectionPage.tsx` + `.module.css` | "Need help?" in the empty states (13.6). |
+| Tests | see 13.9 | |
+| Tour | none | 13.8 |
+
+**Orphan check.** After the change, this must print nothing:
+
+```sh
+grep -rnE "DueDateButton|DueDateDialog|canEditDueDate|dueSavedText|setDueDate|isDueDateRequest|parseDueDateInput|choiceFor|formatShortDate|data-due-date-edit|due-date-title|can change the due date" src api scripts
+grep -n "lockSessionRole" "api/sessions/[id].ts"
+```
+
+(The second line checks only this route: `lockSessionRole` stays in `_shared.ts` and the payments,
+claims and participants routes.)
+
+The developer also confirms that `useEffect`, `useRef` and `todayIso` are still used in
+`CollectionCard.tsx`. They are: the "Already settled" focus logic uses the first two, and
+`dueDisplay` uses `todayIso`. Then `npm run lint` must report no unused import.
+
+### 13.4 Card line
+
+**`dueDisplay`** (`src/lib/dueDate.ts`):
+
+```ts
+/**
+ * The due part of a card's or History detail's line, or null when the session has no date (BR-D9,
+ * A1). Overdue only when `today` is after the date (never on it, AC-3.3) and `hasUnpaidForOverdue`
+ * holds (BR-D8); once nothing is unpaid it stays a neutral "Due …" (Q2). Always the full date,
+ * "Due December 15, 2026" or "Overdue since December 15, 2026", via formatLongDate.
+ */
+export function dueDisplay(
+  session: Pick<Session, 'dueDate' | 'role' | 'me' | 'members' | 'records' | 'payments' | 'claims'>,
+  today: string,
+): DueDisplay | null {
+  const due = session.dueDate ?? null;
+  if (due === null) return null;
+  const overdue = today > due && hasUnpaidForOverdue(session);
+  return { text: `${overdue ? 'Overdue since' : 'Due'} ${formatLongDate(due)}`, overdue };
+}
+```
+
+**`CollectionCard.tsx`**, `summary`:
+
+- `const due = dueDisplay(session, todayIso());` keeps its "Read at render …" comment.
+- `finished` keeps `formatLocalDate`, which already gives "December 1, 2026".
+- Replace the `finished` meta span, the joined line and the old due span with the block below. The
+  title, `summaryDetail`, `MoneySummary` and `toConfirm` stay as they are.
+
+```tsx
+<span className={styles.title}>{title}</span>
+{/* Finished and the due pill share a line where it fits. When it doesn't, the pill wraps as a
+    whole onto its own line and the bar is clipped with it, as MoneySummary does with its dot.
+    The bar is decoration: the two parts are separate items, so the header button's name reads
+    "Finished … Due …" without it. "Overdue" is said in words, so colour is never the only cue. */}
+<span className={`${styles.meta} ${styles.dates}`}>
+  <span className={styles.datesRow}>
+    <span className={styles.finished}>{finished}</span>
+    {due !== null && (
+      <span className={styles.dueSide}>
+        <span aria-hidden="true" className={styles.dueSep}>
+          |
+        </span>
+        <span className={`${styles.due} ${due.overdue ? styles.overdue : ''}`}>{due.text}</span>
+      </span>
+    )}
+  </span>
+</span>
+{joined && <span className={styles.meta}>{sharedByLine(session.organizerName ?? null)}</span>}
+```
+
+**`CollectionCard.module.css`**: replace the existing `.due` and `.overdue` rules (after `.meta`)
+with the rules below. There is **no** phone rule. The wrap happens at whatever width the line stops
+fitting, so a desktop card where it fits shows one line. A card without a date looks exactly as
+today at every width: the 16px padding and the −16px margin cancel out.
+
+```css
+/* "Finished … | Due …". The row is pulled 16px to the left and every part starts with 16px of
+   room, so a part that wraps to a new line puts its bar in that room, where this box clips it:
+   no bar is ever left at the start or end of a line (MoneySummary's technique). */
+.dates {
+  display: block;
+  overflow: hidden;
+}
+
+.datesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  margin-left: -16px;
+}
+
+/* Neither date ever breaks in the middle. */
+.finished {
+  padding-left: 16px;
+  white-space: nowrap;
+}
+
+.dueSide {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dueSep {
+  width: 16px;
+  text-align: center;
+}
+
+/* The due date stands out as an amber pill in bold, as LineRow's "Unpaid" chip:
+   --warn-text on --warn-bg is about 7.9:1. */
+.due {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* "Overdue since …": the same pill in red, --danger-text on --danger-bg, about 7.1:1. After .due
+   so it wins at equal specificity. */
+.overdue {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+```
+
+Notes:
+
+- **Sizes.** `.meta` gives 12px and `--text3` to "Finished" and the bar, as today. DM Sans 700 is
+  already loaded (`index.html`).
+- **Contrast** (WCAG AA needs 4.5:1 for this text): the amber pill is #e0b357 on #2c2413, 7.86:1.
+  The red pill is #f09287 on #2e1c1a, 7.07:1. "Finished" (#6c727d on #1c1f25, 3.41:1) is unchanged
+  from today.
+- **Widths.** At 360px the header has about 264px for the line. "Finished December 1, 2026" (about
+  150px) and a pill of about 140px don't fit together, so the pill wraps under "Finished", left
+  aligned with it. The longest pill, "Overdue since September 30, 2026", is about 220px, so it fits
+  on its own line at 360px and above. At 1280px the line fits.
+- **Accessible name.** The line stays inside the header `<button>`, so its name includes "Finished …"
+  and "Due …" (or "Overdue since …"). The bar is `aria-hidden`, so it is never read as "vertical
+  line". No `aria-label` is added, so nothing is said twice.
+
+### 13.5 API guard
+
+`api/_validate.ts`, in place of `isDueDateRequest` and `parseDueDateInput`:
+
+```ts
+/**
+ * Whether a `PATCH` body carries a due date, whatever its value. A due date is set only by the
+ * save that finishes a session and is never changed after, so the handler refuses such a body
+ * rather than let it reach the open's write (S13).
+ */
+export function carriesDueDate(raw: unknown): boolean {
+  return isPlainObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'dueDate');
+}
+```
+
+`api/sessions/[id].ts`:
+
+- **Top comment:** "`PUT` replaces one session; `PATCH` records that it was opened; `DELETE`
+  removes it." The rest of the comment stays.
+- **`PATCH` branch,** directly after `const raw = …`, in place of the removed block:
+
+  ```ts
+  // A due date is final: only the save that finishes the session sets one (BR-D5). A body that
+  // still carries one, from a tab loaded before that rule, is refused before anything is read,
+  // so it can never be taken for an open below.
+  if (carriesDueDate(raw)) {
+    return res
+      .status(400)
+      .json({ error: "A due date can't be changed after Finish.", code: 'due_date_final' });
+  }
+  ```
+
+The order of checks is then:
+
+1. Auth: **401**.
+2. Practice id: **400**.
+3. `dueDate` key: **400** `due_date_final`. No `connect`, no statement. The same answer for the
+   owner, a participant and a stranger, because nothing has been read.
+4. `parseActivityInput`: **400**.
+5. `ownsSession`: **404**.
+6. **204.**
+
+`PUT` doesn't change. Its closed path never mentions `due_date`, and its draft path writes it only
+from the save that finishes the session. `Allow` stays `PUT, PATCH, DELETE`. The dates already on
+qat stay as stored, including any set through the old `PATCH`.
+
+### 13.6 Empty Collection
+
+`CollectionPage.tsx`, in the `total === 0` branch. Work out `const emptyShown = showsEmptyState(sync.loaded, total);`
+next to `total`, then:
+
+```tsx
+<>
+  {/* Before the first load there is no empty state to hold "Need help?", so it keeps its row. */}
+  {!emptyShown && <div className={styles.helpRow}>{help}</div>}
+  {/* The card that moved may have been the last one, so its notice is here too. */}
+  {movedNotice}
+  {/* After a failed load the banner speaks instead of an empty state. */}
+  {emptyShown &&
+    (settled.length > 0 ? (
+      <EmptyState
+        title="All settled"
+        description="Everything is paid. Settled sessions are in History."
+      >
+        {help}
+      </EmptyState>
+    ) : (
+      <EmptyState
+        title="Nothing to collect yet"
+        description="Finish a session, or join one you were invited to, and it will show up here."
+      >
+        {onJoin && (
+          <Button variant="primary" size="lg" id="collection-join" onClick={onJoin}>
+            + New Collection
+          </Button>
+        )}
+        {help}
+      </EmptyState>
+    ))}
+</>
+```
+
+- **Position.** `EmptyState` is a centred column at every width, so "Need help?" is centred under
+  the button, or under the description when there is no button. `EmptyState.module.css`'s existing
+  `.empty > button { margin-top: 1rem }` spaces it from what is above, as it does the button.
+- **No new CSS.** On a phone, `.help`'s existing 12px block padding makes it a thumb-sized target,
+  and the visible gap under the button is about 32px instead of 20px. That is expected.
+- **`.helpRow`'s comment** in `CollectionPage.module.css` becomes: "With no heading and no empty
+  state (the profile failed, or the list hasn't loaded yet), "Need help?" sits alone at the right."
+- **One instance only.** The id stays `collection-help`, and `onHelp` and the `aria-label` don't
+  change. Its four places (profile-error row, pre-load row, empty state, Summary heading row) can
+  never show together, so there is only ever one `#collection-help`, and `App.tsx:464`'s focus
+  return finds it in the empty state too.
+- **Unchanged:** the Summary heading row (`.headRow`) and its `-12px`/`-22px` margins, and the
+  profile-error state.
+
+### 13.7 What's new
+
+`src/lib/whatsNew.ts`, v3 "Payment due dates." note, the exact new body:
+
+```ts
+body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed.',
+```
+
+The title, the version (3) and the order don't change. v3 isn't on uat, so 6.8's ship check still
+holds as written.
+
+### 13.8 Onboarding tour impact
+
+**None.**
+
+- No `data-tour` attribute is added, moved, renamed or duplicated. `collection-owed` and
+  `collection-mark-all` lose a sibling row before them (the edit button), and nothing inside them
+  changes. `CollectionCard.tsx` still has exactly two `data-tour` occurrences (`joinedCards.test.ts`).
+- Practice cards carry no due date, so the guide's card headers render only "Finished …". That is
+  identical on screen, inside the new wrapper.
+- `#collection-help` is not a tour target, and practice passes no `onHelp`
+  (`guides.test.ts:393` still holds).
+- `steps.test.ts`, `targets.test.ts` and `guides/guides.test.ts` must pass unchanged.
+
+### 13.9 Acceptance criteria
+
+These continue the requirements' numbering (AC-1 to AC-9). "Today" means the viewer's local date.
+
+**Card line**
+
+- **AC-10.1** Given my card for a session finished December 1, 2026 and due December 8, 2026, viewed
+  any day from Dec 1 to Dec 8 at 1280px, collapsed or open, then the header shows
+  `Finished December 1, 2026 | Due December 8, 2026` on one line, with "Due December 8, 2026" in a
+  bold amber pill.
+- **AC-10.2** Given today is Dec 9 or later and `hasUnpaidForOverdue` holds for me, then the pill is
+  red and reads "Overdue since December 8, 2026". On Dec 8 itself it is the amber "Due …".
+- **AC-10.3** Given the date has passed but nothing is unpaid for me, then the pill stays the amber
+  "Due December 8, 2026" (Q2).
+- **AC-10.4** Given any due date, in this year or another, then it is always the full date with the
+  year.
+- **AC-10.5** Given a session with no due date, then the header shows "Finished …" alone, with no
+  bar, and looks exactly as it did before at every width.
+- **AC-10.6** Given a joined member's card, then line 1 is `Finished … | Due …` and "Shared by …" is
+  the next line (S15). Given a Needs setup card with a date, then it has the same line.
+- **AC-10.7** Given a screen reader on the card's header button, then its name includes "Finished
+  December 1, 2026" and "Due December 8, 2026" (or "Overdue since …"), never the bar, and nothing
+  twice.
+- **AC-10.8** Given contrast, then the amber pill's text is at least 4.5:1 on its background
+  (7.86:1), and so is the red pill's (7.07:1).
+- **AC-10.9** Given a phone at 360px or 375px where the line doesn't fit, then the pill sits on its
+  own line under "Finished …", aligned to its left edge. No bar is visible, neither date breaks
+  across lines, and the page has no horizontal scroll.
+
+**Empty Collection**
+
+- **AC-11.1** Given Collection with no cards and no settled session, with "+ New Collection" shown,
+  then "Need help?" is centred directly under that button, and nothing sits at the top right.
+- **AC-11.2** Given the same state without "+ New Collection", then "Need help?" is centred under the
+  description.
+- **AC-11.3** Given "All settled", then "Need help?" is centred under "Everything is paid. Settled
+  sessions are in History."
+- **AC-11.4** When I activate it, then the Collection guide starts as before. When the guide ends,
+  focus returns to it.
+- **AC-11.5** Given any state of the page, then there is at most one `#collection-help`. With cards it
+  is still beside "Summary", and if the profile fails it is still at the top right.
+- **AC-11.6** Given a phone (360px), then both empty states are centred with no horizontal scroll.
+
+**Due date is final**
+
+- **AC-12.1** Given my open Outstanding or Needs setup card, with or without a due date, paid or
+  not, then there is no "Add a due date" or "Change due date" control.
+- **AC-12.2** Given History detail, for the organizer or a joined member, then there is no such
+  control, and the line still reads `Finished … · Due … · names` with the overdue part in red.
+- **AC-12.3** Given the Finish dialog, then the Payment due group works as before, the date is saved
+  with the close, and the SOA prints PAYMENT DUE (regression of AC-1.x and AC-2.x).
+- **AC-12.4** Given a session finished without a date, then nothing in the app can give it one.
+- **AC-12.5** Given `PATCH /api/sessions/:id` from a signed-in account, with a body that has its own
+  `dueDate` key, whether a date, `null`, malformed or alongside `activityAt`, then the response is
+  **400** `{ error: "A due date can't be changed after Finish.", code: 'due_date_final' }`. No
+  database connection is made, and neither `due_date` nor `activity_at` changes. This holds for the
+  owner, a participant and a stranger.
+- **AC-12.6** Given that `PATCH` with no user, then **401**. With a practice id, then **400**
+  "Practice sessions are never saved." Both as before.
+- **AC-12.7** Given `PATCH { activityAt }`, then **204** for the owner and **404** otherwise, as
+  before.
+- **AC-12.8** Given `PUT` on a stored finished session whose body has a `dueDate`, then `due_date`
+  isn't written, as before.
+- **AC-12.9** Given What's new, then the v3 "Payment due dates." note reads exactly as in 13.7.
+
+### 13.10 Test plan
+
+Static and pure tests only, as in section 8. Write or change the tests first and watch the new
+assertions fail.
+
+| File | Change |
+| --- | --- |
+| `src/lib/apiValidation.test.ts` | Replace the `isDueDateRequest` and `parseDueDateInput` cases with `carriesDueDate`: true for `{ dueDate: '2026-12-15' }`, `{ dueDate: null }`, `{ dueDate: 5 }` and `{ dueDate: 'x', activityAt: '…' }`; false for `{ activityAt: '…' }`, `null`, `[]`, `'dueDate'` and an object whose `dueDate` is inherited (`Object.create({ dueDate: 1 })`). Keep the `finishDueDate` test. Rename the describe to "the due date on a write". |
+| `src/lib/sessionSaveApi.test.ts` | **Harness:** delete `access`, `status` and `locks` from `db` and from `beforeEach`, the `select status from expense_sessions` row branch, and the `lockSessionRole` mock. Keep `owns` and `patch()`. **Replace** `describe('PATCH /api/sessions/:id with a due date')` with `describe('PATCH /api/sessions/:id never changes the due date')`: <ul><li>`{ dueDate: soon }`, `{ dueDate: null }`, `{ dueDate: 'Dec 15' }` and `{ dueDate: soon, activityAt: '2026-11-05T00:00:00.000Z' }` each get 400 with the exact body, and `db.connects` and `db.statements` stay 0. Also with `db.owns = true`, so it isn't access that refuses.</li><li>No user is 401 with no statements. A practice id is 400 `'Practice sessions are never saved.'`.</li><li>`{ activityAt }` with `db.owns = true` is still 204, and its update contains `activity_at = greatest` but not `due_date`.</li></ul> The `PUT … and the due date` describe stays as it is. |
+| `src/lib/dueDate.test.ts` | Delete the `canEditDueDate`, `dueSavedText` and `choiceFor` cases and imports. Every `dueDisplay` call drops its third argument, and the expected texts become "Due December 15, 2026" and "Overdue since December 15, 2026". Replace the year test with "always gives the year": `'2027-01-05'` on `'2026-12-01'` is "Due January 5, 2027". Fold the 'long form' test into the others. |
+| `src/lib/format.test.ts` | Delete the `formatShortDate` expectations and import. Rename the describe to `formatWeekdayDate`. |
+| `src/lib/whatsNew.test.ts` | The v3 body as in 13.7. `dialogs.test.ts` checks titles only and doesn't change. |
+| `src/components/collection/dueDate.test.ts` | <ul><li>**Remove:** the `DueDateDialog` import and describe.</li><li>**`DueDatePicker`:** pass `label: 'Payment due (optional)'`.</li><li>**Card describe**, renamed "the due pill on a Collection card", fixed Dec 1: <ul><li>the header has "Finished November 2, 2026", then `aria-hidden="true"` `|`, then a `_due_` span "Due December 15, 2026", in that order;</li><li>Dec 16 unpaid gives "Overdue since December 15, 2026" on a span with both `_due_` and `_overdue_`;</li><li>Dec 15 isn't `_overdue_`;</li><li>no date gives no `|` and no `_dueSep_`;</li><li>a joined card has "Due December 15, 2026" before "Shared by Ana" in the header;</li><li>a Needs setup card has the line.</li></ul></li><li>**No edit control:** the open organizer card (with a date, without one, and Needs setup) contains none of "Add a due date", "Change due date" or `data-due-date-edit`.</li><li>**History detail:** the no-date case asserts `not.toContain('Add a due date')`, and "gives the organizer the button" becomes "offers the organizer no way to change it". The other History cases stay.</li><li>**Styles:** drop `DueDateDialog.module.css` from the loop. Add: `existsSync(resolve(__dirname, './DueDateDialog.tsx'))` is false. The card's phone part has no `.dates`, `.datesRow`, `.due` or `.dueSep` rule. Its top level contains `.dates {` with `overflow: hidden`, `.datesRow {` with `flex-wrap: wrap` and `margin-left: -16px`, `.due {` and `.overdue {`.</li></ul> |
+| `src/pages/CollectionPage.test.ts` | <ul><li>Replace "shows above the empty state too (AC-TG10.5)" with three cases:<ul><li>`render([], noop, noop)`: one `id="collection-help"`, after `+ New Collection`, and no `_helpRow_`.</li><li>`render([], noop)`: after the description text.</li><li>**All settled:** a fully paid owned session (Ana paid 300 for Ana, Ben and Carla; payments Ben→Ana and Carla→Ana of 10000 each; `me: 'Ana'`, as `finished(…, { payments: [pay('Ben'), pay('Carla')] })` in `dueDate.test.ts`). It renders "All settled" and one `collection-help` after "Settled sessions are in History.", with no `_helpRow_`.</li></ul></li><li>The Summary-row case and the absent-without-`onHelp` case stay.</li></ul> |
+| `steps.test.ts`, `targets.test.ts`, `guides/guides.test.ts`, `joinedCards.test.ts`, `finishSession.test.ts`, `SoaDocument.test.ts`, `loadSessions.test.ts` | Unchanged, and must pass. |
+
+"T" below means the ui-ux-tester on the local build at 360×740, 375×812 and 1280×800.
+
+| AC | Verified by |
+| --- | --- |
+| 10.1, 10.2, 10.3, 10.5, 10.6 | `dueDate.test.ts` (card); T |
+| 10.4 | `dueDate.test.ts` (lib) |
+| 10.7 | `dueDate.test.ts` (order inside the button, `aria-hidden` bar); T: the name in Chrome's accessibility tree |
+| 10.8 | Ratios in 13.4; T |
+| 10.9 | `dueDate.test.ts` (no phone rule, the wrap rules present); T: 360 and 375, and a long-month overdue date such as September 30 |
+| 11.1, 11.2, 11.3, 11.5 | `CollectionPage.test.ts`; T |
+| 11.4 | T: start the guide from the empty state, finish it, and check focus |
+| 11.6 | T |
+| 12.1, 12.2, 12.4 | `dueDate.test.ts`; the orphan grep in 13.3; T |
+| 12.3 | `finishSession.test.ts`, `SoaDocument.test.ts`, `sessionSaveApi.test.ts` (PUT); T: finish with "In 1 week" and open the SOA |
+| 12.5, 12.6, 12.7 | `sessionSaveApi.test.ts`, `apiValidation.test.ts`; T: a `PATCH {dueDate}` from devtools gets 400, and the session stays finished with its date |
+| 12.8 | `sessionSaveApi.test.ts` (existing) |
+| 12.9 | `whatsNew.test.ts` |
+
+### 13.11 Tasks
+
+16. **Tests first:** make the 13.10 test changes, then run `npm test` and see the new assertions
+    fail.
+17. **API:** `carriesDueDate` in `api/_validate.ts`, and the guard, imports and top comment in
+    `api/sessions/[id].ts`. Then the schema.sql comment and the `Session.dueDate` doc comment.
+    Verify: `apiValidation.test.ts`, `sessionSaveApi.test.ts` and `apiImports.test.ts` pass.
+18. **Client state:** remove `setDueDate` from `useServerSessions.ts`, `useMemorySessions.ts` and
+    `SessionsStoreContext.tsx`.
+19. **Lib:** in `dueDate.ts`, delete `canEditDueDate`, `dueSavedText` and `choiceFor`, drop
+    `dueDisplay`'s `style` and fix the imports. Delete `formatShortDate` and its two formatters from
+    `format.ts`. Update the `whatsNew.ts` body. Verify: the lib tests pass.
+20. **Remove the edit UI:** delete `DueDateDialog.tsx` and `.module.css`, trim `DueDatePicker.tsx`,
+    and take the button out of `CollectionCard.tsx` (both places) and `HistoryDetailPage.tsx`.
+21. **Card line:** the `CollectionCard.tsx` summary and CSS (13.4).
+22. **Empty Collection:** `CollectionPage.tsx` and the `.helpRow` comment (13.6).
+23. **Checks:** run the orphan grep (13.3), which must be empty. Run the three onboarding tests, then
+    `npm run lint`, `npx tsc -b`, `npm test` and `npm run build`, and report the real results.
+24. **Local run:** `npx vercel dev --listen 3001` in the worktree. Walk the brief's verification list.
+    No schema step is needed, because the column already exists on `main`. Then stop for the owner's
+    check and give the URL and branch.
+
+### 13.12 Risks
+
+| Risk | Guard |
+| --- | --- |
+| A tab loaded before the deploy still shows "Change due date" and sends the old `PATCH` | It gets the 400 and its dialog says "Couldn't save the due date". The date isn't changed. Only qat has the old code, and only the owner and Claude use it. A reload clears it. |
+| The guard lets a dated body reach the open's write | The guard runs before `parseActivityInput` and before any database work, and the tests cover a body with both keys. |
+| Below 360px (320px), "Overdue since September 30, 2026" (about 220px) barely fits its own line and could be clipped at the right | 360px is the narrowest width tested and fits with room. The tester also tries 320px. If it clips there, the developer reports it rather than adding a fix. |
+| The accessible name runs the two parts together ("2026Due") | They are separate flex items, the same as MoneySummary's two sides, so Chrome puts a space between them. The tester checks the accessibility tree. |
+| The pill's background is close to the card's (#2c2413 on #1c1f25) | It is the same as LineRow's "Unpaid" chip, and the bold amber text is what stands out. The owner judges it at the local check. |
+| The guide's card headers change | The new wrapper gives a dateless line the same look. `guides.test.ts` and the tester's guide run cover it. |
+| A missed orphan | The grep in 13.3, lint's unused checks and `tsc -b`. |
+
+**Size: small to medium.** About 25 files, mostly deletions, plus one CSS layout and one JSX move.
+Risk is low: no data or schema change, and the only API change is a refusal.
+
+### 13.13 Round 1 (2026-12-01): owner feedback after the first local check
+
+The owner approved both changes. They replace what 13.4 and 13.6 say where they differ.
+
+- **No pill (supersedes 13.4's pill, AC-10.1 "pill", AC-10.8).** The due date is bold text, no
+  background, border, radius or padding: `--warn-text` (amber) for "Due December 8, 2026" and
+  `--danger-text` (red) for "Overdue since …", by the same overdue rule. The line, the bar and the
+  wrap are as in 13.4; with no padding the bar sits evenly between the two dates, and a wrapped
+  date lines up with "Finished". Contrast on the card's `--surface` (#1c1f25): amber #e0b357 is
+  8.45:1 and red #f09287 is 7.21:1. On the hover fill `--surface2` they are 7.67:1 and 6.53:1.
+  All pass AA (4.5:1). The earlier optional faint border is dropped with the pill, and so is
+  `line-height: 1.4`.
+- **No "Need help?" on an empty Collection (supersedes 13.6, AC-11.1 to AC-11.4 and AC-11.6's help
+  part).** With no cards (`total === 0`) it is gone in "Nothing to collect yet", in "All settled" and
+  before the first load. The round-0 move into `EmptyState` is undone: no `emptyShown`, no `{help}`
+  child, and the pre-load `.helpRow` is gone. It stays beside "Summary" when there are cards
+  (AC-11.5's "still beside Summary"). The profile-error branch is unchanged: it returns before
+  `total` is known, so it still shows `.helpRow` and "Need help?" there. `.helpRow`'s comment now
+  names only that case.
+- **Focus return.** `App.tsx` focuses `collection-help` with `getElementById(id)?.focus()`, so a
+  missing id does nothing. The guide can still start from an empty Collection through the
+  first-visit offer (AC-TG10.5) or the account menu's Tutorials, and neither depends on that button
+  (neither sets `focusHelp`).
+- **Tests.** `CollectionPage.test.ts`: the three empty renders must not contain `collection-help`,
+  "Need help?" or `_helpRow_`. `dueDate.test.ts`: `.due` and `.overdue` set colour (and bold) and
+  have no background, border or padding.

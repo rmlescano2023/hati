@@ -18,17 +18,16 @@ type Props = {
   onChange: (next: DueChoice) => void;
   /** The viewer's date, fixed when the dialog opened (S11). */
   today: string;
-  /** The id of the element that names the group. With `label`, the picker renders that element. */
+  /** The id the picker gives its label, which names the group. */
   labelId: string;
-  label?: string;
-  disabled?: boolean;
+  label: string;
 };
 
 /**
- * Three quick picks and a native date input, shared by the Finish dialog and the edit dialog. It
- * holds nothing itself: the dialog owns the choice, and so decides what Save or Finish sends.
+ * Three quick picks and a native date input, for the Finish dialog. It holds nothing itself: the
+ * dialog owns the choice, and so decides what Finish sends.
  */
-export function DueDatePicker({ choice, onChange, today, labelId, label, disabled }: Props) {
+export function DueDatePicker({ choice, onChange, today, labelId, label }: Props) {
   const inputId = useId();
   const errorId = useId();
   const date = dueChoiceDate(choice);
@@ -36,11 +35,9 @@ export function DueDatePicker({ choice, onChange, today, labelId, label, disable
 
   return (
     <div className={styles.picker}>
-      {label !== undefined && (
-        <span id={labelId} className={styles.label}>
-          {label}
-        </span>
-      )}
+      <span id={labelId} className={styles.label}>
+        {label}
+      </span>
       <div role="group" aria-labelledby={labelId} className={styles.chips}>
         {DUE_CHIPS.map(({ chip, label: chipLabel }) => (
           <Button
@@ -48,7 +45,6 @@ export function DueDatePicker({ choice, onChange, today, labelId, label, disable
             size="sm"
             aria-pressed={choice.chip === chip}
             className={choice.chip === chip ? styles.on : undefined}
-            disabled={disabled}
             onClick={() => onChange(toggleDueChip(choice, chip, today))}
           >
             {chipLabel}
@@ -66,7 +62,6 @@ export function DueDatePicker({ choice, onChange, today, labelId, label, disable
             min={today}
             max={addDays(today, DUE_DATE_MAX_DAYS)}
             value={choice.date}
-            disabled={disabled}
             aria-invalid={problem !== null}
             aria-describedby={problem !== null ? errorId : undefined}
             onChange={(e) => onChange({ chip: 'pick', date: e.target.value })}
