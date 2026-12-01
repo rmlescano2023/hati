@@ -17,7 +17,7 @@
   gap: 8px;
 }
 
-/* With no heading on the page (empty, or the profile failed), "Need help?" sits alone at the right. */
+/* With no heading on the page (the profile failed), "Need help?" sits alone at the right. */
 .helpRow {
   display: flex;
   justify-content: flex-end;
@@ -36,6 +36,15 @@
   line-height: 1.45;
   color: var(--accent-text);
   cursor: pointer;
+}
+
+/* "Need help?" is taller than the 10px Summary heading, and the row lines them up by baseline,
+   so the link used to push Summary about 4px below Home's and History's first heading. Pulling
+   the link's top margin in means the heading always sits flush and the link is the one placed on
+   the shared baseline: it looks the same, and Summary no longer moves. Any value whose margin +
+   padding is below about -4px does this; -10px leaves room for font metrics. */
+.headRow .help {
+  margin-top: -12px;
 }
 
 .help:hover {
@@ -101,40 +110,6 @@
   color: var(--text2);
 }
 
-.settledHeading {
-  margin-bottom: 0.75rem;
-}
-
-/* The heading's own look, made pressable. */
-.settledToggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: inherit;
-  cursor: pointer;
-  border-radius: var(--radius-sm);
-}
-
-.settledToggle:hover {
-  color: var(--text);
-}
-
-.chevron {
-  width: 14px;
-  height: 14px;
-  transition: transform 0.15s ease;
-}
-
-.chevronOpen {
-  transform: rotate(180deg);
-}
-
 /* Read by screen readers, never seen: the announcement that a session settled. */
 .srOnly {
   position: absolute;
@@ -150,6 +125,12 @@
   .help {
     padding-block: 12px;
     margin-block: -10px;
+  }
+
+  /* The same -10px margin + padding at phone width, where the padding is 12px; the bottom keeps
+     the -10px that gives the touch target's height back. */
+  .headRow .help {
+    margin-top: -22px;
   }
 
   .tile {

@@ -13,8 +13,12 @@ type Statement = { text: string; values: unknown[] };
 
 const db = vi.hoisted(() => ({
   userId: 'user_a' as string | null,
-  /** The `rowCount` an `update expense_sessions` reports. */
-  updated: 0,
+  /** The stored row the locking `select … for update` finds, or none. */
+  stored: null as { status: string; members: string[]; me: string | null } | null,
+  /** The members other accounts have joined as. */
+  claimed: [] as string[],
+  /** Whether `ownsSession` finds the session, for the open's PATCH. */
+  owns: false,
   connects: 0,
   statements: [] as Statement[],
 }));
@@ -23,13 +27,18 @@ vi.mock('../../api/_shared.js', () => {
   const sql = (strings: TemplateStringsArray, ...values: unknown[]) => {
     const text = strings.join('?').replace(/\s+/g, ' ').trim();
     db.statements.push({ text, values });
-    const rowCount = text.startsWith('update expense_sessions') ? db.updated : 0;
-    return Promise.resolve({ rows: [], rowCount });
+    let rows: unknown[] = [];
+    if (text.startsWith('select status, members, me from expense_sessions')) {
+      rows = db.stored ? [db.stored] : [];
+    } else if (text.startsWith('select member from session_participants')) {
+      rows = db.claimed.map((member) => ({ member }));
+    }
+    return Promise.resolve({ rows, rowCount: rows.length });
   };
   return {
     getUserId: async () => db.userId,
     ensureUser: async () => {},
-    ownsSession: async () => false,
+    ownsSession: async () => db.owns,
     pool: {
       sql,
       connect: async () => {
@@ -96,18 +105,30 @@ async function put(body: unknown = SESSION) {
   return res;
 }
 
+async function patch(body: unknown, id = 's1') {
+  const res = response();
+  const req = { method: 'PATCH', query: { id }, headers: {}, body };
+  await handler(req as unknown as VercelRequest, res as unknown as VercelResponse);
+  return res;
+}
+
 const sent = (prefix: string) => db.statements.filter((s) => s.text.startsWith(prefix));
+
+const DRAFT = { status: 'draft', members: [], me: null };
+const CLOSED = { status: 'closed', members: ['Ana', 'Ben'], me: 'Ana' };
 
 beforeEach(() => {
   db.userId = 'user_a';
-  db.updated = 0;
+  db.stored = null;
+  db.claimed = [];
+  db.owns = false;
   db.connects = 0;
   db.statements = [];
 });
 
 describe('PUT /api/sessions/:id', () => {
   it('is a 404 that writes nothing when no row of the caller has this id', async () => {
-    db.updated = 0;
+    db.stored = null;
     const res = await put();
 
     expect(res.statusCode).toBe(404);
@@ -118,8 +139,18 @@ describe('PUT /api/sessions/:id', () => {
     expect(db.statements.filter((s) => s.text.includes('purchase_records'))).toHaveLength(0);
   });
 
+  it('locks and reads the stored row of the caller first, scoped to both ids', async () => {
+    db.stored = DRAFT;
+    await put();
+
+    const [lock] = sent('select status, members, me from expense_sessions');
+    expect(lock.text).toMatch(/for update$/);
+    expect(lock.values).toEqual(['s1', 'user_a']);
+    expect(db.statements[1]).toBe(lock);
+  });
+
   it('scopes the update to both the session id and the signed-in user', async () => {
-    db.updated = 1;
+    db.stored = DRAFT;
     await put();
 
     const [update] = sent('update expense_sessions');
@@ -129,7 +160,7 @@ describe('PUT /api/sessions/:id', () => {
   });
 
   it('updates an owned session and replaces its records', async () => {
-    db.updated = 1;
+    db.stored = DRAFT;
     const res = await put();
 
     expect(res.statusCode).toBe(200);
@@ -140,8 +171,8 @@ describe('PUT /api/sessions/:id', () => {
   });
 
   it('never inserts a session, found or not', async () => {
-    for (const updated of [0, 1]) {
-      db.updated = updated;
+    for (const stored of [null, DRAFT, CLOSED]) {
+      db.stored = stored;
       await put();
     }
     expect(sent('insert into expense_sessions')).toHaveLength(0);
@@ -162,5 +193,158 @@ describe('PUT /api/sessions/:id', () => {
     expect(res.statusCode).toBe(400);
     expect(db.statements).toHaveLength(0);
     expect(db.connects).toBe(0);
+  });
+});
+
+describe('PUT /api/sessions/:id on a finished session (BR-R1, E1-17)', () => {
+  const closed = { ...SESSION, status: 'closed', closedAt: '2026-11-02T00:00:00.000Z' };
+
+  it('sends no purchase_records statement, and never touches status, members or closed_at', async () => {
+    db.stored = CLOSED;
+    const res = await put({ ...closed, members: ['Zed'], records: [] });
+
+    expect(res.statusCode).toBe(200);
+    expect(db.statements.filter((s) => s.text.includes('purchase_records'))).toHaveLength(0);
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('name = ?');
+    expect(update.text).toContain('activity_at = greatest');
+    expect(update.text).toContain('me = ?');
+    expect(update.text).not.toMatch(/status\s*=/);
+    expect(update.text).not.toContain('members');
+    expect(update.text).not.toContain('closed_at');
+    expect(update.text).not.toContain('finished_with_collection');
+    expect(sent('commit')).toHaveLength(1);
+  });
+
+  it('still takes a pick of an unclaimed member', async () => {
+    db.stored = CLOSED;
+    db.claimed = [];
+    await put({ ...closed, me: 'Ben' });
+    expect(sent('update expense_sessions')[0].values).toContain('Ben');
+  });
+
+  it('keeps the stored pick when the body names a member someone has joined as', async () => {
+    db.stored = CLOSED;
+    db.claimed = ['Ben'];
+    await put({ ...closed, me: 'Ben' });
+    const [update] = sent('update expense_sessions');
+    expect(update.values).not.toContain('Ben');
+    expect(update.values).toContain('Ana');
+  });
+
+  it('takes a draft save as before when the stored row is a draft, even if the body says closed', async () => {
+    db.stored = DRAFT;
+    await put(closed);
+    expect(sent('delete from purchase_records')).toHaveLength(1);
+    expect(sent('select member from session_participants')).toHaveLength(0);
+  });
+});
+
+describe('PUT /api/sessions/:id and the due date', () => {
+  const closing = { ...SESSION, status: 'closed', closedAt: '2026-11-02T00:00:00.000Z' };
+  /** A date well inside the server's range whatever day the tests run. */
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+  it('writes a due date when a draft is finished', async () => {
+    db.stored = DRAFT;
+    const res = await put({ ...closing, dueDate: soon });
+
+    expect(res.statusCode).toBe(200);
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('due_date = ?::date');
+    expect(update.values).toContain(soon);
+  });
+
+  it('writes none, and still finishes, when the date is out of range or malformed', async () => {
+    for (const dueDate of ['2001-01-01', '2999-01-01', '2026-02-30', 'Dec 15', 5]) {
+      db.statements = [];
+      db.stored = DRAFT;
+      const res = await put({ ...closing, dueDate });
+
+      expect(res.statusCode).toBe(200);
+      const [update] = sent('update expense_sessions');
+      expect(update.values).not.toContain(dueDate);
+      expect(update.values).toContain(null);
+      expect(sent('commit')).toHaveLength(1);
+    }
+  });
+
+  it('writes null for a draft that is saved as a draft, even when the body has a date', async () => {
+    db.stored = DRAFT;
+    await put({ ...SESSION, dueDate: soon });
+
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('due_date = ?::date');
+    expect(update.values).not.toContain(soon);
+  });
+
+  it('never mentions due_date for a stored finished session, whatever the body says', async () => {
+    db.stored = CLOSED;
+    await put({ ...closing, dueDate: soon });
+
+    const [update] = sent('update expense_sessions');
+    expect(update.text).not.toContain('due_date');
+    expect(update.values).not.toContain(soon);
+  });
+});
+
+describe('PATCH /api/sessions/:id never changes the due date', () => {
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+  const GUARD = { error: "A due date can't be changed after Finish.", code: 'due_date_final' };
+
+  it('is a 400 due_date_final for any body with a dueDate key, before any database work', async () => {
+    const bodies = [
+      { dueDate: soon },
+      { dueDate: null },
+      { dueDate: 'Dec 15' },
+      { dueDate: soon, activityAt: '2026-11-05T00:00:00.000Z' },
+    ];
+    // Once as a stranger and once as the owner, so it is the key that refuses, not access.
+    for (const owns of [false, true]) {
+      db.owns = owns;
+      for (const body of bodies) {
+        const res = await patch(body);
+        expect(res.statusCode).toBe(400);
+        expect(res.body).toEqual(GUARD);
+      }
+    }
+    expect(db.connects).toBe(0);
+    expect(db.statements).toHaveLength(0);
+  });
+
+  it('is a 401 without a user, and touches no database', async () => {
+    db.userId = null;
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(401);
+    expect(db.connects).toBe(0);
+    expect(db.statements).toHaveLength(0);
+  });
+
+  it('is a 400 for a practice session id', async () => {
+    const res = await patch({ dueDate: soon }, 'practice_1');
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({ error: 'Practice sessions are never saved.' });
+    expect(db.connects).toBe(0);
+  });
+
+  it('still records an open: 204 for the owner, writing activity_at and not due_date', async () => {
+    db.owns = true;
+    const res = await patch({ activityAt: '2026-11-05T00:00:00.000Z' });
+
+    expect(res.statusCode).toBe(204);
+    expect(db.connects).toBe(0);
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('activity_at = greatest');
+    expect(update.text).not.toContain('due_date');
+  });
+
+  it('is a 404 for an open on a session the caller does not own', async () => {
+    db.owns = false;
+    const res = await patch({ activityAt: '2026-11-05T00:00:00.000Z' });
+
+    expect(res.statusCode).toBe(404);
+    expect(sent('update expense_sessions')).toHaveLength(0);
   });
 });

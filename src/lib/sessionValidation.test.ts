@@ -342,3 +342,24 @@ describe('parseSession and order lines', () => {
     expect(s?.records[0].items).toHaveLength(4);
   });
 });
+
+describe('parseSession and dueDate', () => {
+  it('keeps a real due date', () => {
+    expect(parseSession({ ...valid, dueDate: '2026-12-15' })?.dueDate).toBe('2026-12-15');
+  });
+
+  it('leaves the key out for a missing, null or malformed value', () => {
+    for (const bad of [undefined, null, '', 'Dec 15', '2026-02-30', 20261215, {}]) {
+      const s = parseSession({ ...valid, dueDate: bad });
+      expect(s).not.toBeNull();
+      expect(s).not.toHaveProperty('dueDate');
+    }
+    expect(parseSession(valid)).not.toHaveProperty('dueDate');
+  });
+
+  it('parses a draft the same way, because the server decides what it stores', () => {
+    expect(parseSession({ ...valid, status: 'draft', dueDate: '2026-12-15' })?.dueDate).toBe(
+      '2026-12-15',
+    );
+  });
+});

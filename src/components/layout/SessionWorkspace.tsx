@@ -27,13 +27,19 @@ type Props = {
   tab: SessionTabId;
   onTabChange: (tab: SessionTabId) => void;
   onBack: () => void;
-  onClosed: () => void;
+  /**
+   * Called when the session is finished; `closeSaved` is what the SOA waits for before asking for
+   * the invite link, and `dueDate` is the date chosen for it to print.
+   */
+  onClosed: (closeSaved: Promise<boolean>, dueDate: string | null) => void;
   /** Starts the Expenses guide. "?" shows on the Expenses tab only while this is given. */
   onHelp?: () => void;
   /** The "Leave without saving?" message while there's unsaved work, else null, so the app can ask before a tutorial. */
   onUnsavedChange?: (message: string | null) => void;
   /** A guide's practice: no leave prompts or reload warning, and the scene's seed (tab-guides). */
   practice?: { seed?: PurchaseFormSeed; initialStaged?: StagedItem[] };
+  /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
+  showDevTools?: boolean;
 };
 
 /** The "Edit item" prompt's message (BR-CO25, amended by bill-ux-polish-2 item 6). */
@@ -55,6 +61,7 @@ export function SessionWorkspace({
   onHelp,
   onUnsavedChange,
   practice,
+  showDevTools,
 }: Props) {
   const { sessions, renameSession, sync } = useSessionsStore();
   const paidBy = useMemo(() => paidByMemory(paidByPicks, sessionId), [paidByPicks, sessionId]);
@@ -217,6 +224,7 @@ export function SessionWorkspace({
           paidBy={paidBy}
           practice={practice}
           onHelp={onHelp}
+          showDevTools={showDevTools}
         />
       )}
       {tab === 'breakdown' && <BreakdownPage onEditItem={setEditPrompt} />}

@@ -106,6 +106,101 @@
   color: var(--text3);
 }
 
+/* "Finished … | Due …". The row is pulled 16px to the left and every part starts with 16px of
+   room, so a part that wraps to a new line puts its bar in that room, where this box clips it:
+   no bar is ever left at the start or end of a line (MoneySummary's technique). */
+.dates {
+  display: block;
+  overflow: hidden;
+}
+
+.datesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  margin-left: -16px;
+}
+
+/* Neither date ever breaks in the middle. */
+.finished {
+  padding-left: 16px;
+  white-space: nowrap;
+}
+
+.dueSide {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dueSep {
+  width: 16px;
+  text-align: center;
+}
+
+/* The due date stands out as bold amber text, as no pill: --warn-text on the card's --surface is
+   about 8.5:1 (7.7:1 on the hover fill). */
+.due {
+  color: var(--warn-text);
+  font-weight: 700;
+}
+
+/* "Overdue since …": the same in red, --danger-text, about 7.2:1 on --surface (6.5:1 on the hover
+   fill). After .due so it wins at equal specificity. */
+.overdue {
+  color: var(--danger-text);
+}
+
+/* A claim waiting for this account's answer, visible on the collapsed card (round 3): a glossy
+   green pill with dark text, a soft glow and a gentle light sweep behind the text. */
+.toConfirm {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  align-self: flex-start;
+  display: inline-flex;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(135deg, var(--accent), var(--accent-strong));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 0 8px color-mix(in srgb, var(--accent) 40%, transparent);
+  color: var(--bg);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.toConfirm::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* A gentle diagonal band of light, at most 6% white, drawn behind the text so it never changes
+     the text colour. It crosses for about a second and a half in every four. */
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.08) 50%,
+    transparent 62%
+  );
+  transform: translateX(-130%);
+  animation: sweep 4s ease-in-out infinite;
+}
+
+@keyframes sweep {
+  0% {
+    transform: translateX(-130%);
+  }
+  35%,
+  100% {
+    transform: translateX(130%);
+  }
+}
+
 .detail {
   font-size: 13px;
   color: var(--text2);
@@ -196,6 +291,120 @@
   border-top: 1px solid var(--border);
 }
 
+/* An open card's actions in one row: Mark all as paid, View details, Download SOA and Share with
+   members, each a quarter of the row. Fewer buttons keep that width and are centred as a group.
+   A message from Download SOA takes a line of its own under them (finish-downloads-soa item 3). */
+.actionsRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.actionsRow > button {
+  flex: 0 0 calc((100% - 3 * 8px) / 4);
+  min-width: 0;
+  /* Button keeps a label on one line everywhere else. Here the width is fixed, so a long label
+     wraps inside it rather than overflowing (A20). */
+  white-space: normal;
+  line-height: 1.25;
+  text-align: center;
+}
+
+/* Under another divider, such as Undo "Already settled", the row doesn't draw a second one. */
+.markAll + .actionsRow {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* What became of the SOA finishing started, on a Needs setup card (A16). */
+.finishNote {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warn-text);
+  overflow-wrap: anywhere;
+}
+
+.finishError {
+  font-size: 12px;
+  color: var(--danger-text);
+}
+
+/* One claim the organizer decides for someone with no account: text on the left, actions at the end. */
+.other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+/* Waiting for this account to confirm (round 3): the same look as a waiting line. */
+.other[data-to-confirm] {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  /* A soft green wash, lightest on the left and fading out towards the surface, with a 3px accent
+     bar on the left edge. The ring and glow are shadows, not borders, so nothing shifts. */
+  background:
+    linear-gradient(var(--accent), var(--accent)) left / 3px 100% no-repeat,
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      color-mix(in srgb, var(--accent) 4%, transparent) 55%,
+      transparent
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent),
+    0 0 14px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.other[data-to-confirm]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  /* A gentle diagonal band of light, at most 6% white, drawn behind the text so it never changes
+     the text colour. It crosses for about a second and a half in every four. */
+  background: linear-gradient(
+    105deg,
+    transparent 38%,
+    rgba(255, 255, 255, 0.06) 50%,
+    transparent 62%
+  );
+  transform: translateX(-130%);
+  animation: sweep 4s ease-in-out infinite;
+}
+
+.otherText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.otherMeta {
+  color: var(--text3);
+}
+
+/* The small grey text is too faint on the tint, so it takes the next step up. */
+.other[data-to-confirm] .otherMeta {
+  color: var(--text2);
+}
+
+.otherError {
+  color: var(--danger-text);
+}
+
+.otherActions {
+  display: flex;
+  gap: 8px;
+}
+
 /* Confirm with "Already settled" beside it, wrapping on a phone. */
 .actions {
   display: flex;
@@ -207,4 +416,66 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+@media (max-width: 640px) {
+  /* Stop tracking is a destructive control, so on a phone it is a full 44px target rather than
+     the shell's 38px. */
+  .youAre [data-stop-tracking] {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Confirm and Decline drop under the text together, sharing the row (E2-11). */
+  .other {
+    flex-wrap: wrap;
+  }
+
+  .otherActions {
+    width: 100%;
+  }
+
+  .otherActions > button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+
+  /* Two equal columns: 2×2 for four, 2 + 1 centred for three, one row of two for two. */
+  .actionsRow > button {
+    flex-basis: calc((100% - 8px) / 2);
+    min-height: 44px;
+  }
+}
+
+/* The light sweep is off for anyone who asks for less motion, which leaves the static glossy look.
+   After the rules it switches off, so it wins at equal specificity. */
+@media (prefers-reduced-motion: reduce) {
+  .toConfirm::after,
+  .other[data-to-confirm]::after {
+    animation: none;
+    display: none;
+  }
+}
+
+/* View details on a Needs setup card, in a row of its own. */
+.detailsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+@media (max-width: 640px) {
+  /* Full width on a phone. */
+  .detailsRow > * {
+    flex: 1 1 auto;
+  }
+
+  .detailsRow button {
+    width: 100%;
+    min-height: 44px;
+  }
 }

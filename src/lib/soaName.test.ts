@@ -1,18 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { PDF_HEADING_WORD_MAX, breakLongWords, printableSessionName, soaFileName } from './soaName';
+import {
+  PDF_HEADING_WORD_MAX,
+  breakLongWords,
+  printableSessionName,
+  qrFileName,
+  soaFileName,
+} from './soaName';
 
 const DAY = '2026-05-05';
 
 describe('soaFileName', () => {
-  it('puts the name between the prefix and the date', () => {
-    expect(soaFileName('Bali Trip', DAY)).toBe('Hati-SOA-Bali-Trip-2026-05-05.pdf');
+  it('names the file after the session, with no date', () => {
+    expect(soaFileName('Bali Trip', DAY)).toBe('Hati-SOA-Bali-Trip.pdf');
   });
 
   it('turns each run of punctuation into one hyphen and trims the ends', () => {
-    expect(soaFileName('Dinner: 5/6 *final*?', DAY)).toBe(`Hati-SOA-Dinner-5-6-final-${DAY}.pdf`);
+    expect(soaFileName('Dinner: 5/6 *final*?', DAY)).toBe(`Hati-SOA-Dinner-5-6-final.pdf`);
   });
 
-  it('falls back to the unnamed form when nothing usable is left', () => {
+  it('falls back to the date when nothing usable is left', () => {
     for (const name of ['🍻🍻', '???', '🍻️', null]) {
       expect(soaFileName(name, DAY)).toBe(`Hati-SOA-${DAY}.pdf`);
     }
@@ -20,35 +26,50 @@ describe('soaFileName', () => {
 
   it('never lets a character that file systems reject through', () => {
     expect(soaFileName('a/b\\c:d*e?f"g<h>i|j', DAY)).toBe(
-      `Hati-SOA-a-b-c-d-e-f-g-h-i-j-${DAY}.pdf`,
+      `Hati-SOA-a-b-c-d-e-f-g-h-i-j.pdf`,
     );
   });
 
   it('drops leading dots, so the file is never hidden', () => {
-    expect(soaFileName('..hidden', DAY)).toBe(`Hati-SOA-hidden-${DAY}.pdf`);
+    expect(soaFileName('..hidden', DAY)).toBe(`Hati-SOA-hidden.pdf`);
   });
 
   it('keeps underscores', () => {
-    expect(soaFileName('Bali_Trip', DAY)).toBe(`Hati-SOA-Bali_Trip-${DAY}.pdf`);
+    expect(soaFileName('Bali_Trip', DAY)).toBe(`Hati-SOA-Bali_Trip.pdf`);
   });
 
   it('keeps accented letters, composed or decomposed', () => {
-    expect(soaFileName('Café Ñandú', DAY)).toBe(`Hati-SOA-Café-Ñandú-${DAY}.pdf`);
-    expect(soaFileName('Café', DAY)).toBe(`Hati-SOA-Café-${DAY}.pdf`);
+    expect(soaFileName('Café Ñandú', DAY)).toBe(`Hati-SOA-Café-Ñandú.pdf`);
+    expect(soaFileName('Café', DAY)).toBe(`Hati-SOA-Café.pdf`);
   });
 
   it('keeps letters from other scripts', () => {
-    expect(soaFileName('東京 旅行', DAY)).toBe(`Hati-SOA-東京-旅行-${DAY}.pdf`);
+    expect(soaFileName('東京 旅行', DAY)).toBe(`Hati-SOA-東京-旅行.pdf`);
   });
 
   it('caps the name at 40 code points with no trailing hyphen', () => {
     // The 40th character of the slug is the hyphen that replaced the space.
     const name = `${'a'.repeat(39)} ${'b'.repeat(20)}`;
     const file = soaFileName(name, DAY);
-    const slug = file.slice('Hati-SOA-'.length, -`-${DAY}.pdf`.length);
+    const slug = file.slice('Hati-SOA-'.length, -'.pdf'.length);
     expect(Array.from(slug).length).toBeLessThanOrEqual(40);
     expect(slug.endsWith('-')).toBe(false);
     expect(slug).toBe('a'.repeat(39));
+  });
+});
+
+describe('qrFileName', () => {
+  it('names the image after the session, cleaned as the SOA is', () => {
+    expect(qrFileName('Bali Trip', DAY)).toBe('Hati-QR-Bali-Trip.png');
+    expect(qrFileName('Dinner: 5/6?', DAY)).toBe('Hati-QR-Dinner-5-6.png');
+  });
+
+  it('uses the date for an unnamed session', () => {
+    expect(qrFileName(null, DAY)).toBe(`Hati-QR-${DAY}.png`);
+  });
+
+  it('uses the date when nothing usable is left of the name', () => {
+    expect(qrFileName('🍻🍻', DAY)).toBe(`Hati-QR-${DAY}.png`);
   });
 });
 

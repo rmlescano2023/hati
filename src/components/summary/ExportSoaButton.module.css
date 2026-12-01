@@ -1,22 +1,16 @@
-.wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 0.5rem;
-  padding-bottom: 1rem;
-}
-
 .error {
   font-size: 12px;
   color: var(--danger-text);
   text-align: center;
 }
 
-.hint {
-  font-size: 11px;
-  color: var(--text3);
+/* The export went out without the invite block: a heads-up, not an error. */
+.note {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--warn-text);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 /* Compact form for a session header on History: no caption, sized to its label. */
@@ -31,7 +25,21 @@
   width: var(--footer-action-width);
 }
 
-.wrap > button {
-  width: 100%;
-  max-width: var(--footer-action-width);
+/* Beside History detail's title it keeps to the button's width, so it can't widen the header. */
+.inline > .note {
+  width: var(--footer-action-width);
+  text-align: left;
+}
+
+@media (max-width: 640px) {
+  /* The buttons are full width on a phone (HistoryDetailPage's .actions), so the note is too. */
+  .inline > .note {
+    width: 100%;
+  }
+}
+
+/* A message from the card's Download SOA: a full line of its own, under every button in the row. */
+.rowMessage {
+  flex: 0 0 100%;
+  order: 1;
 }

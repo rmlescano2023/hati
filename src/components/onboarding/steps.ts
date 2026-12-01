@@ -65,7 +65,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'tab-summary',
     title: 'See who owes whom',
     content:
-      'Summary works out who pays whom, cancelling debts that run both ways. You can download it as a PDF, and when the numbers are final, finish the session to start collecting.',
+      'Summary works out who pays whom, cancelling debts that run both ways. When the numbers are final, finish the session: it downloads the statement as a PDF and starts collecting.',
     screen: { kind: 'session', tab: 'summary' },
   },
   {
@@ -80,14 +80,14 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'nav-collection',
     title: 'Track who has paid',
     content:
-      'Finished sessions show up here. Record payments as they come in, even part payments, and see who still hasn’t paid you.',
+      'Finished sessions show up here until they’re paid in full. Record payments as they come in, even part payments, and see who still hasn’t paid you.',
     screen: { kind: 'collection' },
   },
   {
     target: 'nav-history',
     title: 'Your archive',
     content:
-      'Every session you finish ends up here, read-only, with its own statement to download. That is the whole app — go and add a real one.',
+      'Once everyone has paid you, and you’ve paid everyone, a session moves here from Collection, read-only, with its statement and its payments. That is the whole app — go and add a real one.',
     screen: { kind: 'history' },
   },
 ];
