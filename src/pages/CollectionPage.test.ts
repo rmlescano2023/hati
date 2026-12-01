@@ -35,26 +35,16 @@ describe('"Need help?" on Collection (AC-TG8.1)', () => {
     expect(markup.indexOf('Need help?', help)).toBeLessThan(markup.indexOf('<svg', help));
   });
 
-  it('sits centred under + New Collection in the empty state, with no row of its own', () => {
-    const markup = render([], noop, noop);
-    expect(markup).toContain('Nothing to collect yet');
-    expect(count(markup, 'id="collection-help"')).toBe(1);
-    expect(markup.indexOf('id="collection-help"')).toBeGreaterThan(
-      markup.indexOf('+ New Collection'),
-    );
-    expect(markup).not.toContain('_helpRow_');
+  it('is left out of the empty state, with or without + New Collection', () => {
+    for (const markup of [render([], noop, noop), render([], noop)]) {
+      expect(markup).toContain('Nothing to collect yet');
+      expect(markup).not.toContain('collection-help');
+      expect(markup).not.toContain('Need help?');
+      expect(markup).not.toContain('_helpRow_');
+    }
   });
 
-  it('sits under the description when there is no + New Collection', () => {
-    const markup = render([], noop);
-    expect(count(markup, 'id="collection-help"')).toBe(1);
-    expect(markup.indexOf('id="collection-help"')).toBeGreaterThan(
-      markup.indexOf('Finish a session, or join one you were invited to'),
-    );
-    expect(markup).not.toContain('_helpRow_');
-  });
-
-  it('sits under the description in "All settled" too', () => {
+  it('is left out of "All settled" too', () => {
     // Ana paid 300 for Ana, Ben and Carla, and Ben and Carla have each paid her 100.00.
     const pay = (debtor: string) => ({
       id: `pay_${debtor}`,
@@ -95,10 +85,7 @@ describe('"Need help?" on Collection (AC-TG8.1)', () => {
     };
     const markup = render([paid], noop);
     expect(markup).toContain('All settled');
-    expect(count(markup, 'id="collection-help"')).toBe(1);
-    expect(markup.indexOf('id="collection-help"')).toBeGreaterThan(
-      markup.indexOf('Settled sessions are in History.'),
-    );
+    expect(markup).not.toContain('collection-help');
     expect(markup).not.toContain('_helpRow_');
   });
 

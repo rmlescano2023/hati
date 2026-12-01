@@ -17,7 +17,7 @@
   gap: 8px;
 }
 
-/* With no heading and no empty state (the profile failed, or the list hasn't loaded yet), "Need help?" sits alone at the right. */
+/* With no heading on the page (the profile failed), "Need help?" sits alone at the right. */
 .helpRow {
   display: flex;
   justify-content: flex-end;
