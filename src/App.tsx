@@ -107,7 +107,7 @@ export default function App() {
   // here rather than in Summary because Summary unmounts as the app moves on, and the invite
   // request needs Clerk. The screen it lands on reads the job's progress.
   const startFinishSoa = useCallback(
-    (session: Session, closeSaved: Promise<boolean>) => {
+    (session: Session, closeSaved: Promise<boolean>, dueDate: string | null) => {
       finishSoaJobs.start(session.id, () =>
         runFinishSoa({
           needsLink: !isPracticeId(session.id) && !everyLinePaid(session),
@@ -122,6 +122,9 @@ export default function App() {
                 // The date `closeSession` stamps, so a later card export has the same name.
                 fileNameSuffix: new Date().toISOString().slice(0, 10),
                 inviteUrl,
+                // From the dialog, because `session` is the copy from before the close and has
+                // no date yet.
+                dueDate,
               });
             } catch (err) {
               if (import.meta.env.DEV) console.warn('soa: could not create the PDF at finish', err);
@@ -922,10 +925,10 @@ export default function App() {
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
-          onClosed={(closeSaved) => {
+          onClosed={(closeSaved, dueDate) => {
             // Before the move, so Collection finds the job already preparing.
             const finished = sessions.find((s) => s.id === screen.sessionId);
-            if (finished) startFinishSoa(finished, closeSaved);
+            if (finished) startFinishSoa(finished, closeSaved, dueDate);
             window.scrollTo(0, 0);
             setScreen({ kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' });
           }}

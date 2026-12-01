@@ -25,10 +25,15 @@ type AppDataValue = {
   /** Writes an edited saved item back in one change; see the store's `saveItemEdit`. */
   saveItemEdit: (ref: ItemRef, next: StagedItem) => void;
   /**
-   * Finishes the session; `me` is who the user said they are in it, or null for no pick.
-   * `onSettled` hears whether the server accepted the close; see the store's `closeSession`.
+   * Finishes the session; `me` is who the user said they are in it, or null for no pick, and
+   * `dueDate` the day chosen to be paid by, or null for none. `onSettled` hears whether the
+   * server accepted the close; see the store's `closeSession`.
    */
-  closeSession: (me: string | null, onSettled?: (saved: boolean) => void) => void;
+  closeSession: (
+    me: string | null,
+    dueDate: string | null,
+    onSettled?: (saved: boolean) => void,
+  ) => void;
   replaceData: (data: { members: string[]; records: PurchaseRecord[] }) => void;
   resetAll: () => void;
 };
@@ -65,7 +70,8 @@ export function AppDataProvider({
       removeRecord: (recordId) => store.removeRecord(sessionId, recordId),
       removeItem: (recordId, itemId) => store.removeItem(sessionId, recordId, itemId),
       saveItemEdit: (ref, next) => store.saveItemEdit(sessionId, ref, next),
-      closeSession: (me, onSettled) => store.closeSession(sessionId, me, onSettled),
+      closeSession: (me, dueDate, onSettled) =>
+        store.closeSession(sessionId, me, dueDate, onSettled),
       replaceData: (data) => store.replaceSessionData(sessionId, data),
       // Scoped to this session on purpose: the dev Reset button should not be
       // able to wipe other drafts or anything already filed into History.

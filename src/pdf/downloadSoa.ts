@@ -19,6 +19,8 @@ type Args = {
   name: string | null;
   /** The organizer's invite link, for the QR and link block; only the organizer's export of a finished session passes it. */
   inviteUrl?: string;
+  /** The session's payment due date, printed under the grand total; null or absent for none. */
+  dueDate?: string | null;
 };
 
 /**
@@ -37,6 +39,7 @@ export async function downloadSoa({
   fileNameSuffix,
   name,
   inviteUrl,
+  dueDate,
 }: Args): Promise<void> {
   const [{ pdf }, { registerPdfFonts, resetFailedPdfFonts }, { SoaDocument }] = await Promise.all([
     import('@react-pdf/renderer'),
@@ -53,6 +56,7 @@ export async function downloadSoa({
     records,
     name,
     inviteUrl,
+    dueDate: dueDate ?? null,
   }) as unknown as ReactElement<DocumentProps>;
 
   let blob: Blob;

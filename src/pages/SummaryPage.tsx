@@ -13,7 +13,11 @@ import {
 } from '../lib/calculations';
 import { sortNames } from '../lib/format';
 
-export function SummaryPage({ onClosed }: { onClosed: (closeSaved: Promise<boolean>) => void }) {
+export function SummaryPage({
+  onClosed,
+}: {
+  onClosed: (closeSaved: Promise<boolean>, dueDate: string | null) => void;
+}) {
   const { members, records } = useAppData();
   const [view, setView] = useState<MatrixView>('netted');
 

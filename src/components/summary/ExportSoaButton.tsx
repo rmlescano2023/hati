@@ -33,6 +33,8 @@ type Props = {
    * Follows the SOA that finishing this session started: its progress and outcome show here.
    */
   sessionId?: string;
+  /** The session's payment due date, for the SOA header. */
+  dueDate?: string | null;
 };
 
 export function ExportSoaButton({
@@ -44,6 +46,7 @@ export function ExportSoaButton({
   variant = 'primary',
   getInviteUrl,
   sessionId,
+  dueDate,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -69,6 +72,7 @@ export function ExportSoaButton({
         fileNameSuffix,
         name,
         inviteUrl: inviteUrl ?? undefined,
+        dueDate,
       });
       if (getInviteUrl && inviteUrl === null) {
         setNote(NO_QR_NOTE);

@@ -185,6 +185,54 @@ describe('the invite block (US-31, US-33)', () => {
   });
 });
 
+describe('the payment due date (AC-2.1 to AC-2.3, AC-2.6)', () => {
+  const build = (dueDate?: string | null) =>
+    SoaDocument({ members: ['Ana', 'Ben'], records: [], name: null, dueDate });
+  const pages = (doc: ReturnType<typeof build>) =>
+    Children.toArray(doc.props.children) as ReactElement<{ children: unknown }>[];
+  /** Page 1's header, expanded: components aren't expanded by the tree helpers. */
+  const header = (doc: ReturnType<typeof build>) => {
+    const [first] = Children.toArray(pages(doc)[0].props.children as never) as ReactElement<
+      Record<string, unknown>
+    >[];
+    return (first.type as (props: unknown) => ReactElement)(first.props);
+  };
+
+  it('prints PAYMENT DUE and the long date under the grand total, in the header styles', () => {
+    const cells = textCells(header(build('2026-12-15')));
+    const labels = cells.map((c) => c.text);
+    expect(labels.slice(-4)).toEqual([
+      'Grand Total',
+      expect.any(String),
+      'Payment Due',
+      'December 15, 2026',
+    ]);
+    const label = cells.find((c) => c.text === 'Payment Due')!;
+    expect(includes(label.raw, styles.headerLabel)).toBe(true);
+    expect(label.style.marginTop).toBe(8);
+    const value = cells.find((c) => c.text === 'December 15, 2026')!;
+    expect(includes(value.raw, styles.headerValue)).toBe(true);
+  });
+
+  it('prints nothing for no date, null or absent, and is never red', () => {
+    for (const none of [undefined, null]) {
+      const texts = textCells(header(build(none))).map((c) => c.text);
+      expect(texts).not.toContain('Payment Due');
+    }
+    const cells = textCells(header(build('2026-12-15')));
+    for (const cell of cells.filter(
+      (c) => c.text.includes('Payment Due') || c.text === 'December 15, 2026',
+    )) {
+      expect(JSON.stringify(cell.style)).not.toMatch(/danger|f09287/i);
+    }
+  });
+
+  it('leaves page 2 and the document title as they are', () => {
+    expect(pages(build('2026-12-15'))[1]).toEqual(pages(build())[1]);
+    expect(build('2026-12-15').props.title).toBe(build().props.title);
+  });
+});
+
 describe('NetBalancesSection (owner feedback round 11)', () => {
   const grid = (count: number) => {
     const section = NetBalancesSection({
