@@ -65,7 +65,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'tab-summary',
     title: 'See who owes whom',
     content:
-      'Summary works out who pays whom, cancelling debts that run both ways. You can download it as a PDF, and when the numbers are final, finish the session to start collecting.',
+      'Summary works out who pays whom, cancelling debts that run both ways. When the numbers are final, finish the session: it downloads the statement as a PDF and starts collecting.',
     screen: { kind: 'session', tab: 'summary' },
   },
   {

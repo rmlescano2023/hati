@@ -26,6 +26,16 @@ export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = [
     body: "Collection now shows only what's still being paid; settled sessions are in History.",
   },
   {
+    version: 3,
+    title: 'New Collection.',
+    body: 'Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.',
+  },
+  {
+    version: 3,
+    title: 'Payment due dates.',
+    body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed. Change it any time from the card.',
+  },
+  {
     version: 2,
     title: 'Receipts, item by item.',
     body: "In Custom Amounts, type a receipt the way it's printed: what each person had, dishes people shared, discounts like PWD or senior, and service charges. Hati works out each person's share.",
@@ -82,4 +92,27 @@ export function whatsNewNotes(
   const latest = notes.filter((n) => n.version === current && n.version > seen);
   const earlier = notes.filter((n) => n.version > seen && n.version < current);
   return { latest, earlier, showMeHow: [...latest, ...earlier].some((n) => n.showMeHow === true) };
+}
+
+/** One "Preview What's new" choice: the seen version to preview as, and its label. */
+export type WhatsNewPreviewChoice = { seen: number; label: string };
+
+/**
+ * The dev preview's list of accounts to preview as: one that has seen nothing, then one that last saw
+ * each older release. It is built from the notes, so a release that adds notes and bumps the version
+ * gets its choice with no change to the dev tools. There is never a choice for the current release,
+ * because an account that has seen it gets nothing, and a note written ahead of the bump adds none.
+ * Only the dev panel uses it, so the production build drops it.
+ */
+export function whatsNewPreviewChoices(
+  notes: readonly WhatsNewNote[] = WHATS_NEW_NOTES,
+  current: number = WHATS_NEW_VERSION,
+): WhatsNewPreviewChoice[] {
+  const older = [...new Set(notes.map((n) => n.version))]
+    .filter((v) => v >= 1 && v < current)
+    .sort((a, b) => a - b);
+  return [
+    { seen: 0, label: 'Seen nothing' },
+    ...older.map((v) => ({ seen: v, label: `Seen v${v}` })),
+  ];
 }

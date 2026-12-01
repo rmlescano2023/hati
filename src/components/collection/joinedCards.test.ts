@@ -197,6 +197,8 @@ describe('an organizer on Collection (AC-1.2, AC-1.9)', () => {
     expect(row).toContain('Mark all as paid');
     expect(row).not.toContain('Share');
     expect(markup).not.toContain('Share with members');
+    // The Collection guide's highlight is the row as it always was (AC-3.10).
+    expect(markup.slice(markup.lastIndexOf('<div', start), start)).not.toContain('actionsRow');
   });
 });
 
@@ -451,10 +453,13 @@ describe('no new onboarding targets (BR-G7, BR-G8)', () => {
     );
   });
 
-  it('puts the QR before the link text and Copy link (A1)', () => {
+  it('puts the QR before the buttons, and the link only after a failed copy (A1, A24)', () => {
     const dialog = source('./InviteMembersDialog.tsx');
     expect(dialog).toContain('<QrCode');
-    expect(dialog.indexOf('<QrCode')).toBeLessThan(dialog.indexOf('ref={linkEl}'));
+    expect(dialog.indexOf('<QrCode')).toBeLessThan(dialog.indexOf('onClick={() => void saveQr()}'));
+    expect(dialog.indexOf('onClick={() => void saveQr()}')).toBeLessThan(
+      dialog.indexOf('ref={linkEl}'),
+    );
   });
 });
 
@@ -819,17 +824,82 @@ describe('Collection holds what is active (PR 4)', () => {
     const open = (session: Session) =>
       page([session], { openSessionId: session.id, onViewDetails: () => {} });
 
-    it("puts View details and Download SOA after Mark all's row, outside the tour target (AC-H4.1)", () => {
+    /** The markup of the row that starts at `start`: up to the first closing div, which no button has nested. */
+    const rowFrom = (markup: string, start: number) =>
+      markup.slice(start, markup.indexOf('</div>', start));
+    const inOrder = (row: string, parts: string[]) => {
+      const at = parts.map((part) => row.indexOf(part));
+      for (const [i, index] of at.entries()) expect(index, parts[i]).toBeGreaterThan(-1);
+      expect(at).toEqual([...at].sort((x, y) => x - y));
+    };
+
+    it("puts View details, Download SOA and Share inside Mark all's row, in the owner's order (A17, AC-3.1, AC-3.9)", () => {
       const markup = open(finished('session_own'));
       expect(count(markup, MARK_ALL)).toBe(1);
       const start = markup.indexOf(MARK_ALL);
-      const rowEnd = markup.indexOf('</div>', start);
-      const markAllRow = markup.slice(start, rowEnd);
-      expect(markAllRow).not.toContain('View details');
-      expect(markAllRow).not.toContain('Download SOA');
-      const after = markup.slice(rowEnd);
-      expect(after).toContain('aria-label="View details of Bali Trip"');
-      expect(after).toContain('↓ Download SOA');
+      const row = rowFrom(markup, start);
+      inOrder(row, [
+        'Mark all as paid',
+        'View details of Bali Trip',
+        '↓ Download SOA',
+        'Share with members',
+      ]);
+      expect(markup.slice(markup.lastIndexOf('<div', start), start)).toContain('actionsRow');
+      expect(count(markup, '↓ Download SOA')).toBe(1);
+    });
+
+    it('lays out three actions without Mark all (AC-3.2)', () => {
+      // Ana's own line is paid in full, but Ben still owes Carla, whose claim is waiting.
+      const own = finished('session_others', {
+        members: ['Ana', 'Ben', 'Carla'],
+        records: [
+          record('rec_a', 'Ana', 1000, ['Ana', 'Ben']),
+          record('rec_c', 'Carla', 600, ['Ben', 'Carla']),
+        ],
+        participants: [{ member: 'Ben', name: null, joinedAt: '2026-11-02T00:00:00.000Z' }],
+        claims: [claim({ id: 'pay_oth', creditor: 'Carla', amountCents: 15000 })],
+        payments: [{ ...pay('p_ben', 'Ben', 'Ana'), amountCents: 50000 }],
+      });
+      expect(buildCard(own, { displayName: 'Ana', nicknames: [] }).bucket).toBe('outstanding');
+      const markup = open(own);
+      expect(markup).not.toContain(MARK_ALL);
+      const at = markup.indexOf('actionsRow');
+      expect(at).toBeGreaterThan(-1);
+      const tag = markup.slice(markup.lastIndexOf('<div', at), markup.indexOf('>', at));
+      expect(tag).not.toContain('data-tour');
+      inOrder(rowFrom(markup, at), [
+        'View details of Bali Trip',
+        '↓ Download SOA',
+        'Share with members',
+      ]);
+      expect(rowFrom(markup, at)).not.toContain('Mark all as paid');
+    });
+
+    it('gives a joined card Mark all, View details and Download SOA in one row (AC-3.3)', () => {
+      const markup = open(joined());
+      const row = rowFrom(markup, markup.indexOf(MARK_ALL));
+      inOrder(row, ['Mark all as paid', 'View details of Bali Trip', '↓ Download SOA']);
+      expect(row).not.toContain('Share with members');
+    });
+
+    it("keeps Share the row's one primary (A17)", () => {
+      const markup = open(finished('session_own'));
+      const row = rowFrom(markup, markup.indexOf(MARK_ALL));
+      expect(count(row, 'primary')).toBe(1);
+      const share = row.indexOf('Share with members');
+      expect(row.slice(row.lastIndexOf('<button', share), share)).toContain('primary');
+    });
+
+    it('has just the two tour targets on an open owned card (AC-3.9)', () => {
+      const page = open(finished('session_own'));
+      // The card alone: the page around it has targets of its own.
+      const markup = page.slice(
+        page.indexOf('<article'),
+        page.indexOf('</article>', page.indexOf('<article')),
+      );
+      expect(count(markup, 'data-tour=')).toBe(2);
+      expect(markup).toContain('data-tour="collection-owed"');
+      expect(markup).toContain(MARK_ALL);
     });
 
     it('gives a joined card the same two buttons (AC-H4.5)', () => {
@@ -869,14 +939,8 @@ describe('the onboarding targets after PR 4', () => {
     }
   });
 
-  it('gives View details and the card export no target of their own', () => {
-    const card = source('./CollectionCard.tsx');
-    const row = card.slice(
-      card.indexOf('styles.detailsRow'),
-      card.indexOf('styles.detailsRow') + 800,
-    );
-    expect(row).not.toContain('data-tour');
-    expect(card.match(/data-tour/g)).toHaveLength(2);
+  it('declares just the two targets in CollectionCard, none on the other buttons of the row', () => {
+    expect(source('./CollectionCard.tsx').match(/data-tour/g)).toHaveLength(2);
   });
 });
 
@@ -902,7 +966,7 @@ describe('the moved-to-History notice (QA B1)', () => {
     expect(page.match(/\{movedNotice\}/g)).toHaveLength(2);
     const empty = page.slice(
       page.indexOf('total === 0 ?'),
-      page.indexOf('Finish a session and it will show up here'),
+      page.indexOf('Finish a session, or join one you were invited to'),
     );
     expect(empty).toContain('{movedNotice}');
     // With no card left, focus falls back to the Open button, then to the notice.
@@ -923,7 +987,7 @@ describe('owner UX picks (2026-11-21)', () => {
       ['./LineRow.module.css', ['.entryActions > button', '.entry [data-undo]']],
       [
         './CollectionCard.module.css',
-        ['.otherActions > button', '.withShare > button', '.detailsRow button'],
+        ['.otherActions > button', '.actionsRow > button', '.detailsRow button'],
       ],
       ['../../pages/HistoryDetailPage.module.css', ['.header .actions button']],
     ];
@@ -970,13 +1034,22 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(button('Share with members')).toContain('primary');
   });
 
-  it('leaves the card details row with default buttons beside no primary', () => {
-    const card = css('./CollectionCard.tsx');
-    const row = card.slice(
-      card.indexOf('styles.detailsRow'),
-      card.indexOf('styles.detailsRow') + 900,
+  it("makes History detail's Delete a danger button on the default surface (AC-4.1)", () => {
+    const markup = wrap(
+      [finished('session_own')],
+      createElement(HistoryDetailPage, {
+        sessionId: 'session_own',
+        back: 'history',
+        onBack: () => {},
+      }),
     );
-    expect(row).not.toContain('variant="primary"');
+    const at = markup.indexOf('aria-label="Delete session Bali Trip"');
+    const tag = markup.slice(markup.lastIndexOf('<button', at), markup.indexOf('>', at));
+    expect(tag).toContain('danger');
+    expect(tag).not.toContain('ghost');
+    expect(css('../../pages/HistoryDetailPage.module.css')).toMatch(
+      /\.header \.delete \{[^}]*background: var\(--surface2\)/,
+    );
   });
 
   it("has one Stop tracking on a joined session's History detail, in the header only", () => {
@@ -991,6 +1064,58 @@ describe('owner UX picks (2026-11-21)', () => {
     expect(markup).toContain('Your payments');
     expect(markup).toContain('You joined as <strong>Ben</strong>');
     expect(count(markup, 'aria-label="Stop tracking Bali Trip"')).toBe(1);
+  });
+
+  it('lays out the line, the QR, the second line, then Save QR and Copy invite link as one centred pair (AC-5.1, AC-5.2, AC-5.4, AC-5.8)', () => {
+    const dialog = css('./InviteMembersDialog.tsx');
+    expect(dialog).toContain('Save QR');
+    expect(dialog).toContain('navigator.share({ files: [qrFile], title })');
+    expect(dialog).toContain("'AbortError'");
+    expect(dialog).toContain("'QR image downloaded'");
+    expect(dialog).toContain('"Couldn\'t save the QR. Try again."');
+    // "Scan this QR code to join the session." is the figure's caption, ahead of the QR.
+    expect(dialog).toMatch(
+      /<figure[^>]*>\s*<figcaption[^>]*>\s*Scan this QR code to join the session\.\s*<\/figcaption>\s*<QrCode [^>]*\/>\s*<\/figure>/,
+    );
+    expect(dialog).not.toContain('Scan with a phone camera to join.');
+    expect(dialog).not.toContain('Scan to join.');
+    // "Not together?..." is a centred paragraph under the QR that leads into the buttons: Save QR on
+    // the left, Copy invite link on the right, both dimmed by `updating`.
+    expect(dialog).toMatch(
+      /<\/figure>\s*<p className=\{styles\.qrCaption\}>\s*Not together\? Send the QR or the invite link instead\.\s*<\/p>\s*<div className=\{styles\.buttonRow\}>\s*<Button[^>]*className=\{styles\.rowButton\}[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void saveQr\(\)\}[^>]*>\s*Save QR\s*<\/Button>\s*<Button[^>]*disabled=\{updating\}[^>]*onClick=\{\(\) => void copy\(\)\}[^>]*>\s*\{copied \? 'Copied' : 'Copy invite link'\}/,
+    );
+    expect(dialog).not.toContain('Copy link');
+    expect(dialog).not.toContain('actionButton');
+    // One shared width, centred as a pair, so the two buttons match.
+    const styles = css('./InviteMembersDialog.module.css');
+    expect(styles).toMatch(/\.buttonRow \{[^}]*justify-content: center;/);
+    expect(styles).toMatch(/\.rowButton \{[^}]*flex: 0 1 9\.5rem;/);
+  });
+
+  it('shows the link only after a failed copy, selected, under the error (AC-5.8)', () => {
+    const dialog = css('./InviteMembersDialog.tsx');
+    expect(dialog).toContain('"Couldn\'t copy. Select the link below and copy it yourself."');
+    // The only link text in the page sits inside the failed-copy branch, after its error.
+    expect(dialog.split('{link}\n')).toHaveLength(2);
+    expect(dialog).toMatch(
+      /\{copyError !== null && \(\s*<>\s*<p role="alert"[^>]*>\s*\{copyError\}\s*<\/p>\s*<p ref=\{linkEl\} className=\{styles\.link\}>\s*\{link\}\s*<\/p>/,
+    );
+    expect(dialog).toContain('selectAllChildren(linkEl.current)');
+  });
+
+  it('flashes the accent colours on Copied for half a second, and holds them for reduced motion (AC-5.8)', () => {
+    const dialog = css('./InviteMembersDialog.tsx');
+    expect(dialog).toContain('copied ? `${styles.rowButton} ${styles.copied}` : styles.rowButton');
+    expect(dialog).toContain("setNote('Link copied')");
+    const styles = css('./InviteMembersDialog.module.css');
+    expect(styles).toMatch(/\.copied \{[^}]*animation: copiedFlash 0\.5s/);
+    expect(styles).toMatch(
+      /@keyframes copiedFlash \{[^@]*var\(--accent-bg\)[^@]*var\(--accent-text\)/,
+    );
+    const reduced = styles.slice(styles.indexOf('@media (prefers-reduced-motion: reduce)'));
+    expect(reduced).toMatch(
+      /animation: none;[^}]*background: var\(--accent-bg\);[^}]*color: var\(--accent-text\)/,
+    );
   });
 
   it('says Resetting… and dims the old link while a reset runs', () => {

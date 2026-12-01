@@ -1,5 +1,6 @@
 import { createElement, type ReactElement } from 'react';
 import type { DocumentProps } from '@react-pdf/renderer';
+import { downloadBlob } from '../lib/downloadBlob';
 import { todayIso } from '../lib/format';
 import { soaFileName } from '../lib/soaName';
 import type { PurchaseRecord } from '../types';
@@ -8,15 +9,18 @@ type Args = {
   members: string[];
   records: PurchaseRecord[];
   /**
-   * Tail of the filename, after `Hati-SOA-`. Defaults to today's date; History
-   * passes the exported range instead, so a statement is identifiable by the
-   * period it covers rather than the day it happened to be generated.
+   * The date in the filename, used only when the session has no usable name.
+   * Defaults to today's date; History passes the day the session closed
+   * instead, so a statement is identifiable by the day it covers rather than
+   * the day it happened to be generated.
    */
   fileNameSuffix?: string;
   /** The session's name, for the page-1 heading and the file name; null when unnamed. */
   name: string | null;
-  /** The organizer's invite link; only History passes it, for a finished session. */
+  /** The organizer's invite link, for the QR and link block; only the organizer's export of a finished session passes it. */
   inviteUrl?: string;
+  /** The session's payment due date, printed under the grand total; null or absent for none. */
+  dueDate?: string | null;
 };
 
 /**
@@ -35,6 +39,7 @@ export async function downloadSoa({
   fileNameSuffix,
   name,
   inviteUrl,
+  dueDate,
 }: Args): Promise<void> {
   const [{ pdf }, { registerPdfFonts, resetFailedPdfFonts }, { SoaDocument }] = await Promise.all([
     import('@react-pdf/renderer'),
@@ -51,6 +56,7 @@ export async function downloadSoa({
     records,
     name,
     inviteUrl,
+    dueDate: dueDate ?? null,
   }) as unknown as ReactElement<DocumentProps>;
 
   let blob: Blob;
@@ -61,13 +67,5 @@ export async function downloadSoa({
     resetFailedPdfFonts();
     throw err;
   }
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = soaFileName(name, fileNameSuffix || todayIso());
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  // Give the browser a moment to start the download before releasing the blob.
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  downloadBlob(blob, soaFileName(name, fileNameSuffix || todayIso()));
 }

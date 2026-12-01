@@ -4,6 +4,7 @@ import { EmptyState } from '../components/shared/EmptyState';
 import { Button } from '../components/shared/Button';
 import { ConfirmDialog } from '../components/shared/ConfirmDialog';
 import { CollectionCardBody } from '../components/collection/CollectionCard';
+import { DueDateButton } from '../components/collection/DueDateDialog';
 import { InviteMembersDialog } from '../components/collection/InviteMembersDialog';
 import { StopTrackingButton } from '../components/collection/StopTrackingButton';
 import { ExportSoaButton } from '../components/summary/ExportSoaButton';
@@ -11,7 +12,8 @@ import { useProfile } from '../context/ProfileContext';
 import { useSessionsStore } from '../context/SessionsStoreContext';
 import { groupRecordsForBreakdown } from '../lib/calculations';
 import { buildCard, cameBack, everyLinePaid, isJoined } from '../lib/collection';
-import { compareNames, formatLongDate, joinNames, sortNames } from '../lib/format';
+import { canEditDueDate, dueDisplay } from '../lib/dueDate';
+import { compareNames, formatLocalDate, joinNames, sortNames, todayIso } from '../lib/format';
 import { backInCollectionLine, nothingToDoLine, sharedByLine } from '../lib/joinedSessions';
 import { deleteSessionMessage, sessionDisplayTitle, sessionTitle } from '../lib/sessionLabel';
 import styles from './HistoryDetailPage.module.css';
@@ -94,7 +96,9 @@ export function HistoryDetailPage({
   }
 
   const title = sessionDisplayTitle(session);
+  // The UTC day, kept for the SOA's file name; the screen shows the local day, as the card does.
   const closedOn = (session.closedAt ?? session.createdAt).slice(0, 10);
+  const due = dueDisplay(session, todayIso(), 'long');
   const members = [...session.members].sort(compareNames);
   const joined = isJoined(session);
   // The link lives while any line in the whole session is unpaid, whoever's it is (BR-L1), so an
@@ -126,9 +130,17 @@ export function HistoryDetailPage({
           </h2>
           {session.name !== null && <p className={styles.dates}>{sessionTitle(session)}</p>}
           <p className={styles.meta}>
-            Finished {formatLongDate(closedOn)}
+            Finished {formatLocalDate(session.closedAt ?? session.createdAt)}
+            {due !== null && (
+              <>
+                {' '}
+                · <span className={due.overdue ? styles.overdue : undefined}>{due.text}</span>
+              </>
+            )}
             {members.length > 0 && <> · {joinNames(members)}</>}
           </p>
+          {/* Its own row: a dialog can't sit inside the paragraph above. */}
+          {canEditDueDate(session) && <DueDateButton session={session} title={title} />}
           {!joined && !livingLink && card !== null && card.pairCount > 0 && (
             <p className={styles.meta}>Everyone has paid, so the invite link no longer works.</p>
           )}
@@ -141,11 +153,13 @@ export function HistoryDetailPage({
         <div className={styles.actions}>
           <ExportSoaButton
             layout="inline"
+            sessionId={session.id}
             variant="default"
             members={sortNames(session.members)}
             records={session.records}
             name={session.name}
             fileNameSuffix={closedOn}
+            dueDate={session.dueDate ?? null}
             getInviteUrl={livingLink && inviteUrlFor ? () => inviteUrlFor(session.id) : undefined}
           />
           {joined ? (
@@ -168,7 +182,7 @@ export function HistoryDetailPage({
                 </Button>
               )}
               <Button
-                variant="ghost"
+                variant="danger"
                 size="lg"
                 className={`${styles.secondary} ${styles.delete}`}
                 aria-label={`Delete session ${title}`}

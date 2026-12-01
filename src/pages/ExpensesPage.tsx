@@ -28,6 +28,8 @@ type Props = {
   practice?: { seed?: PurchaseFormSeed; initialStaged?: StagedItem[] };
   /** Starts the Expenses guide; Group Members offers it while the session has no members. */
   onHelp?: () => void;
+  /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
+  showDevTools?: boolean;
 };
 
 /**
@@ -47,6 +49,7 @@ export function ExpensesPage({
   paidBy,
   practice,
   onHelp,
+  showDevTools,
 }: Props) {
   // Held here rather than in the card so Group Members can see what is staged.
   // Unmounting this page still drops it, which is what leaving the tab means.
@@ -76,7 +79,7 @@ export function ExpensesPage({
 
   return (
     <>
-      {DevDataBar && (
+      {DevDataBar && showDevTools && (
         <Suspense fallback={null}>
           <DevDataBar />
         </Suspense>

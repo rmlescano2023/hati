@@ -1,0 +1,57 @@
+/* The title in the accent colour, larger and bold, as the sharer's name in the join prompt
+   (.sharer in JoinFlow.module.css), so the two match (round 7). Weight as well as colour, so it
+   doesn't depend on colour alone. */
+.title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+/* The title takes focus on a phone, so the keyboard waits; it isn't a control, so no ring. */
+.title:focus {
+  outline: none;
+}
+
+/* Under the title, closer to it than the body's 8px gap, so it reads as the title's second line. */
+.subtitle {
+  margin: -6px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text2);
+}
+
+/* The label over the field, as the profile name's (ProfileNameField.module.css). */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+}
+
+.status,
+.error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  color: var(--text2);
+}
+
+/* As JoinFlow's error (JoinFlow.module.css). */
+.error {
+  color: var(--danger-text);
+}
+
+/* Its own size at the left, rather than stretched across the dialog by the column. */
+.upload {
+  align-self: flex-start;
+}

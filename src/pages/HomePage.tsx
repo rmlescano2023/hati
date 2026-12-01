@@ -24,15 +24,17 @@ type Props = {
   onNewSession: () => void;
   /** Dev-only: starts the onboarding tour without touching the account flag. */
   onPreviewTour?: () => void;
-  onPreviewWhatsNew?: () => void;
+  onPreviewWhatsNew?: (seen: number) => void;
   onPreviewOffer?: (guide: Guide) => void;
   onAskAlreadySettled?: () => void;
+  /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
+  showDevTools?: boolean;
 };
 
 /**
  * The launcher. Lists every draft session so several trips or groups can run in
  * parallel; closed sessions live on the History tab. New sessions are started
- * from the action in the nav row.
+ * from the action in the nav row, or from the empty state's button.
  */
 export function HomePage({
   onOpenSession,
@@ -41,6 +43,7 @@ export function HomePage({
   onPreviewWhatsNew,
   onPreviewOffer,
   onAskAlreadySettled,
+  showDevTools,
 }: Props) {
   const { sessions, deleteSession, sync } = useSessionsStore();
   // Held by id and looked up on render, so the confirmation always reads the
@@ -57,7 +60,7 @@ export function HomePage({
   );
   const pendingDelete = drafts.find((s) => s.id === pendingDeleteId) ?? null;
 
-  const devBar = DevSessionsBar && (
+  const devBar = DevSessionsBar && showDevTools && (
     <Suspense fallback={null}>
       <DevSessionsBar
         onPreviewTour={onPreviewTour}

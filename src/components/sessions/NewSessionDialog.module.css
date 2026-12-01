@@ -1,7 +1,3 @@
-.input {
-  margin-top: 6px;
-}
-
 @media (max-width: 640px) {
   /* Centred in the part of the screen that is visible, rather than in the whole
      layout, so the on-screen keyboard that opens with the prompt never covers

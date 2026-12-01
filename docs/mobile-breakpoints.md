@@ -15,6 +15,9 @@ Shell and touch-level changes:
 - `layout/PageShell.module.css`: bottom padding that clears the tab bar.
 - `shared/Button` (38px), `ModeToggle` (34px options, ~42px overall),
   `OwnerPill` (38px), `EditableCell` (44px): minimum touch-target heights.
+- `home/DevToolsLauncher.module.css`: dev builds only. The floating dev panel's
+  `max-height` leaves 84px, plus the bottom safe-area inset, clear above and
+  below it, so it never reaches the nav pill or the New Session button.
 - `breakdown/BreakdownTable`, `summary/OwedMatrix`: looser cell padding for the
   taller inputs, and iOS momentum scrolling. The horizontal scroll is kept on
   purpose.

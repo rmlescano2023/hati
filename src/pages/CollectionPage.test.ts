@@ -10,12 +10,12 @@ import type { Session } from '../types';
 const noop = () => {};
 const K1 = collectionScenes(new Date(2026, 10, 17, 9, 0)).K1;
 
-const render = (sessions: Session[], onHelp?: () => void) =>
+const render = (sessions: Session[], onHelp?: () => void, onJoin?: () => void) =>
   renderToStaticMarkup(
     createElement(PracticeSessionsProvider, {
       seed: sessions,
       children: createElement(PracticeProfileProvider, {
-        children: createElement(CollectionPage, { canAsk: false, onHelp }),
+        children: createElement(CollectionPage, { canAsk: false, onHelp, onJoin }),
       }),
     }),
   ).replace(/&#x27;/g, "'");
@@ -44,5 +44,32 @@ describe('"Need help?" on Collection (AC-TG8.1)', () => {
   it('is absent without onHelp, as inside a practice or during the tour', () => {
     expect(render(K1.sessions)).not.toContain('collection-help');
     expect(render([])).not.toContain('collection-help');
+  });
+});
+
+describe('New Collection on Collection', () => {
+  const buttonAt = (markup: string) => {
+    const at = markup.indexOf('+ New Collection');
+    return markup.slice(markup.lastIndexOf('<button', at), at);
+  };
+
+  it('has the empty-state copy, and a New Collection button only when onJoin is given', () => {
+    const empty = render([], noop, noop);
+    expect(empty).toContain(
+      'Finish a session, or join one you were invited to, and it will show up here.',
+    );
+    expect(count(empty, '+ New Collection')).toBe(1);
+    expect(empty.indexOf('+ New Collection')).toBeGreaterThan(
+      empty.indexOf('Nothing to collect yet'),
+    );
+    const button = buttonAt(empty);
+    expect(button).toContain('id="collection-join"');
+    expect(button).not.toContain('data-tour');
+    expect(render([], noop)).not.toContain('New Collection');
+  });
+
+  it('is in no other state, and in no practice screen, which passes no onJoin', () => {
+    expect(render(K1.sessions, noop, noop)).not.toContain('New Collection');
+    expect(render(K1.sessions, noop)).not.toContain('New Collection');
   });
 });

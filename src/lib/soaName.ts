@@ -65,15 +65,14 @@ export function breakLongWords(text: string, maxChars: number): string {
 }
 
 /**
- * The SOA's file name: `Hati-SOA-<name>-<suffix>.pdf`, or `Hati-SOA-<suffix>.pdf`
- * when the session is unnamed or its name has nothing file-safe in it. Only
- * letters, digits and underscores survive, in any script, so the name is safe
- * on every file system. Accent marks are kept with the letter they belong to,
- * so names in scripts that rely on them are not split apart by hyphens.
+ * The part of a file name that comes from the session's name: only letters,
+ * digits and underscores survive, in any script, so it is safe on every file
+ * system. Accent marks are kept with the letter they belong to, so names in
+ * scripts that rely on them are not split apart by hyphens. Empty when the
+ * session is unnamed or nothing file-safe is left of its name.
  */
-export function soaFileName(name: string | null, suffix: string): string {
-  const unnamed = `Hati-SOA-${suffix}.pdf`;
-  if (name === null) return unnamed;
+export function fileSafeName(name: string | null): string {
+  if (name === null) return '';
 
   let s = name.normalize('NFC');
   s = s.replace(/[^\p{L}\p{N}\p{M}_]+/gu, '-');
@@ -81,7 +80,20 @@ export function soaFileName(name: string | null, suffix: string): string {
   // was just removed, such as an emoji's variation selector.
   s = s.replace(/(^|-)\p{M}+/gu, '$1');
   s = s.replace(/-+/g, '-').replace(/^-+|-+$/g, '');
-  s = Array.from(s).slice(0, 40).join('').replace(/-+$/, '');
+  return Array.from(s).slice(0, 40).join('').replace(/-+$/, '');
+}
 
-  return s ? `Hati-SOA-${s}-${suffix}.pdf` : unnamed;
+/**
+ * The SOA's file name: `Hati-SOA-<name>.pdf`, or `Hati-SOA-<date>.pdf` when the
+ * session is unnamed or its name has nothing file-safe in it. A named file has
+ * no date, because the name already tells statements apart and keeps the file
+ * name short.
+ */
+export function soaFileName(name: string | null, date: string): string {
+  return `Hati-SOA-${fileSafeName(name) || date}.pdf`;
+}
+
+/** The saved invite QR's file name: `Hati-QR-<name>.png`, or `Hati-QR-<date>.png` with no usable name. */
+export function qrFileName(name: string | null, date: string): string {
+  return `Hati-QR-${fileSafeName(name) || date}.png`;
 }

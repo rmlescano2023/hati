@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { WHATS_NEW_NOTES, WHATS_NEW_VERSION, whatsNewDue, whatsNewNotes } from './whatsNew';
+import {
+  WHATS_NEW_NOTES,
+  WHATS_NEW_VERSION,
+  whatsNewDue,
+  whatsNewNotes,
+  whatsNewPreviewChoices,
+} from './whatsNew';
 
 describe('whatsNewDue', () => {
   const onboarded = '2026-11-01T00:00:00.000Z';
@@ -59,6 +65,16 @@ describe('WHATS_NEW_NOTES', () => {
         body: "Collection now shows only what's still being paid; settled sessions are in History.",
       },
       {
+        version: 3,
+        title: 'New Collection.',
+        body: 'Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.',
+      },
+      {
+        version: 3,
+        title: 'Payment due dates.',
+        body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed. Change it any time from the card.',
+      },
+      {
         version: 2,
         title: 'Receipts, item by item.',
         body: "In Custom Amounts, type a receipt the way it's printed: what each person had, dishes people shared, discounts like PWD or senior, and service charges. Hati works out each person's share.",
@@ -85,7 +101,13 @@ describe('WHATS_NEW_NOTES', () => {
 
 describe('whatsNewNotes', () => {
   const titles = (notes: { title: string }[]) => notes.map((n) => n.title);
-  const latest = ['Joined sessions.', "“I've paid.”", 'Collection and History.'];
+  const latest = [
+    'Joined sessions.',
+    "“I've paid.”",
+    'Collection and History.',
+    'New Collection.',
+    'Payment due dates.',
+  ];
   const earlierAll = ['Receipts, item by item.', 'Guides.', 'Collection.', 'Your name.'];
 
   it.each([null, 0])('gives everything to an account that has seen %s (AC-WC1.1)', (seen) => {
@@ -151,5 +173,37 @@ describe('whatsNewNotes', () => {
     const r = whatsNewNotes(2, ahead);
     expect(titles(r.latest)).toEqual(latest);
     expect(r.earlier).toEqual([]);
+  });
+});
+
+describe('whatsNewPreviewChoices', () => {
+  const today = [
+    { seen: 0, label: 'Seen nothing' },
+    { seen: 1, label: 'Seen v1' },
+    { seen: 2, label: 'Seen v2' },
+  ];
+
+  it('offers Seen nothing, then each older release, in order (AC-DT3.1, BR-DT1)', () => {
+    expect(whatsNewPreviewChoices()).toEqual(today);
+  });
+
+  it('adds a choice for the old current release when a later one ships (AC-DT3.6)', () => {
+    const v4 = [
+      { version: 4, title: 'Four A.', body: 'a' },
+      { version: 4, title: 'Four B.', body: 'b' },
+    ];
+    expect(whatsNewPreviewChoices([...v4, ...WHATS_NEW_NOTES], 4)).toEqual([
+      ...today,
+      { seen: 3, label: 'Seen v3' },
+    ]);
+  });
+
+  it('adds nothing for a note written ahead of the release bump (AC-DT3.6, BR-DT1)', () => {
+    const ahead = [{ version: 4, title: 'Four A.', body: 'a' }, ...WHATS_NEW_NOTES];
+    expect(whatsNewPreviewChoices(ahead)).toEqual(today);
+  });
+
+  it('never offers the current release, which would show nothing (BR-DT1)', () => {
+    expect(whatsNewPreviewChoices().map((c) => c.seen)).not.toContain(WHATS_NEW_VERSION);
   });
 });

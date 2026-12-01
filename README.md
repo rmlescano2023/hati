@@ -280,17 +280,32 @@ testable without rendering anything.
 
 ## Development notes
 
-In a dev build only, two **Dev only** bars appear. The one on Home seeds a
-spread of sessions — three drafts (including an empty one) and four closed ones
-ranging from weeks to over a year old — so the launcher and History can be
-eyeballed without creating a dozen by hand; it can replace the current sessions
-or add to them, and clear everything. The one inside a session's Expenses tab
-seeds that one session's members and records (12 members / 30 items, or a
-smaller 4-member set) and resets it.
+In a dev build only, a small `</>` icon floats at the centre right of the
+screen. Click it and a panel of that page's dev tools opens to its left. It
+appears on Home and on a session's Expenses tab, and it is hidden while the
+onboarding tour or a practice guide is running. It always starts closed, and
+choosing a tool, pressing Escape or clicking the icon again closes it.
 
-Both are gated on `import.meta.env.DEV`, which is statically false in a
-production build, so the bars and the demo-data generators behind them are
-dropped by the bundler.
+- **On Home** the tools seed a spread of sessions — three drafts (including an
+  empty one) and four closed ones ranging from weeks to over a year old — so the
+  launcher and History can be eyeballed without creating a dozen by hand. The
+  seed can replace the current sessions or add to them, and a Clear All button
+  deletes them. The panel also previews the tour, the offers to try a guide and
+  the "Already settled" question.
+- **Preview What's new** expands into a list of "last seen" versions: Seen
+  nothing, then one entry per older release (Seen v1, Seen v2, ...). The list is
+  built from `WHATS_NEW_NOTES` and `WHATS_NEW_VERSION` in `src/lib/whatsNew.ts`,
+  so a new release adds its own entry. A preview never saves the seen version.
+- **On a session's Expenses tab** the tools seed that one session's members and
+  records (12 members / 30 items, or a smaller 4-member set) and reset it.
+
+Seed Sessions (replace) and Clear All delete every session the signed-in account
+owns, with its payments, so don't use them on an account that holds real data.
+The two "add" seeds only append.
+
+The icon and its panel are gated on `import.meta.env.DEV`, which is statically
+false in a production build, so they and the demo-data generators behind them
+are dropped by the bundler.
 
 To inspect PDF pagination without hand-entering data:
 

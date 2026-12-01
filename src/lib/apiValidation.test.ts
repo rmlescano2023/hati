@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+  finishDueDate,
+  isDueDateRequest,
   isPracticeSessionId,
   parseClaimDecision,
   parseClaimIdQuery,
   parseClaimsInput,
+  parseDueDateInput,
   parseInviteInput,
   parseCheckFlag,
   parseJoinedFlag,
@@ -369,5 +372,48 @@ describe('parseCheckFlag', () => {
     for (const other of [undefined, '', '0', 'true', 1, ['1']]) {
       expect(parseCheckFlag(other)).toBe(false);
     }
+  });
+});
+
+describe('the due-date write', () => {
+  const now = Date.UTC(2026, 11, 1, 12);
+
+  it('tells the due-date body from the activity one by its own key', () => {
+    expect(isDueDateRequest({ dueDate: '2026-12-15' })).toBe(true);
+    expect(isDueDateRequest({ dueDate: null })).toBe(true);
+    expect(isDueDateRequest({ dueDate: 5 })).toBe(true);
+    expect(isDueDateRequest({ activityAt: '2026-12-01T00:00:00.000Z' })).toBe(false);
+    expect(isDueDateRequest(null)).toBe(false);
+    expect(isDueDateRequest([])).toBe(false);
+    expect(isDueDateRequest('dueDate')).toBe(false);
+  });
+
+  it('accepts a date in range and null', () => {
+    expect(parseDueDateInput({ dueDate: '2026-12-15' }, now)).toEqual({ dueDate: '2026-12-15' });
+    expect(parseDueDateInput({ dueDate: null }, now)).toEqual({ dueDate: null });
+  });
+
+  it('holds both edges of the server range', () => {
+    expect(parseDueDateInput({ dueDate: '2026-11-29' }, now)).toBeNull();
+    expect(parseDueDateInput({ dueDate: '2026-11-30' }, now)).toEqual({ dueDate: '2026-11-30' });
+    expect(parseDueDateInput({ dueDate: '2027-12-02' }, now)).toEqual({ dueDate: '2027-12-02' });
+    expect(parseDueDateInput({ dueDate: '2027-12-03' }, now)).toBeNull();
+  });
+
+  it('refuses an extra key and anything malformed', () => {
+    expect(parseDueDateInput({ dueDate: '2026-12-15', activityAt: 'x' }, now)).toBeNull();
+    for (const bad of ['2026-02-30', 'Dec 15', '20261215', '', 5, {}, undefined]) {
+      expect(parseDueDateInput({ dueDate: bad }, now)).toBeNull();
+    }
+    expect(parseDueDateInput(null, now)).toBeNull();
+    expect(parseDueDateInput([], now)).toBeNull();
+  });
+
+  it('turns a bad date on a finishing save into none instead of failing', () => {
+    expect(finishDueDate('2026-12-15', now)).toBe('2026-12-15');
+    expect(finishDueDate('2030-01-01', now)).toBeNull();
+    expect(finishDueDate('2026-02-30', now)).toBeNull();
+    expect(finishDueDate(undefined, now)).toBeNull();
+    expect(finishDueDate(null, now)).toBeNull();
   });
 });

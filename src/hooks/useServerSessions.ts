@@ -204,6 +204,12 @@ export type SessionsBackend = {
    * dialog reports itself.
    */
   removeParticipant: (sessionId: string, member: string) => Promise<boolean>;
+  /**
+   * Sets or removes a finished session's due date. Not optimistic: it resolves true once the server
+   * has accepted it, and only then is the date on screen, because members see it too (A14). False on
+   * any failure, refusal or timeout, which the dialog reports itself.
+   */
+  setDueDate: (sessionId: string, dueDate: string | null) => Promise<boolean>;
   status: SyncStatus;
   /**
    * True once a load has succeeded, and from then on. Until then an empty list
@@ -1871,6 +1877,39 @@ export function useServerSessions(): SessionsBackend {
     [authedFetch, commit],
   );
 
+  const setDueDate = useCallback(
+    async (sessionId: string, dueDate: string | null): Promise<boolean> => {
+      try {
+        // An edit made seconds after Finish must follow the close, or the server still holds a
+        // draft and refuses it (S5). Untimed, like the other writes' waits: the saves it waits for
+        // have their own deadlines.
+        await queue.settled(sessionId);
+        const saved = await withDeadline(WRITE_TIMEOUT_MS, async (signal) => {
+          const res = await authedFetch(
+            `${ENDPOINT}/${encodeURIComponent(sessionId)}`,
+            {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ dueDate }),
+            },
+            signal,
+          );
+          return res.ok;
+        });
+        if (saved) {
+          commit(sessionsRef.current.map((s) => (s.id === sessionId ? { ...s, dueDate } : s)));
+          // A load that read the list before the write landed would put the old date back. The
+          // server has this one, so the load keeps this copy, as it does for a join.
+          settledDuringLoad.current.add(sessionId);
+        }
+        return saved;
+      } catch {
+        return false;
+      }
+    },
+    [authedFetch, commit, queue],
+  );
+
   /**
    * Reloads from the server and clears every failure. The sessions whose
    * writes had failed are remembered, so the load can say whether it rolled
@@ -1915,6 +1954,7 @@ export function useServerSessions(): SessionsBackend {
     addJoinedSession,
     leaveSession,
     removeParticipant,
+    setDueDate,
     status,
     loaded,
     error,

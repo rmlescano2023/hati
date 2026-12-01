@@ -5,6 +5,8 @@
  * `joinedSessions.ts`.
  */
 
+import { isInviteToken } from './joinedSessions';
+
 export const JOIN_STASH_KEY = 'hati:join';
 /** Long enough to sign up and verify an email, short enough that a forgotten link isn't replayed days later. */
 export const JOIN_STASH_MS = 60 * 60 * 1000;
@@ -18,6 +20,30 @@ export const JOIN_RAW_MAX = 64;
 export function readJoinParam(search: string): string | null {
   const value = new URLSearchParams(search).get('join');
   return value === null ? null : value.slice(0, JOIN_RAW_MAX);
+}
+
+/**
+ * The invite token in pasted text or a QR's text: a bare token, or the value of the first `join=`
+ * that follows `?` or `&`, wherever the link sits in the text and whatever its host. Null when
+ * there is no token-shaped value. The host isn't checked, because only the token reaches the
+ * server and the preview names the session before anything is created.
+ */
+export function inviteTokenFrom(text: string): string | null {
+  const trimmed = text.trim();
+  if (isInviteToken(trimmed)) return trimmed;
+  const found = /[?&]join=([^&#\s]*)/.exec(trimmed);
+  if (found === null) return null;
+  let value: string;
+  try {
+    value = decodeURIComponent(found[1]);
+  } catch {
+    // A stray "%" is not a link Hati made.
+    return null;
+  }
+  // Chat apps and sentences put punctuation straight after a link. Only a value found after
+  // `join=` is trimmed, so a bare token with a full stop after it is still refused.
+  value = value.replace(/[.,;:!?)\]}'"’”]+$/u, '');
+  return isInviteToken(value) ? value : null;
 }
 
 /** The address without `join`, keeping the other parameters and the hash that Clerk's routing uses. */
