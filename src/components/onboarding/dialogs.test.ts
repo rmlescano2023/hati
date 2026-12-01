@@ -78,6 +78,7 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
     "“I've paid.”",
     'Collection and History.',
     'New Collection.',
+    'Payment due dates.',
   ];
   const inOrder = (markup: string, parts: string[]) => {
     const at = parts.map((p) => markup.indexOf(p));
@@ -85,7 +86,7 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
     expect(at).toEqual([...at].sort((a, b) => a - b));
   };
 
-  it('lists all eight notes for an account that has seen nothing, under real headings (AC-WC1.1)', () => {
+  it('lists all nine notes for an account that has seen nothing, under real headings (AC-WC1.1)', () => {
     const markup = render(0);
     inOrder(markup, [
       '>Latest</h3>',
@@ -107,7 +108,7 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
     inOrder(markup, ['Got it', 'Show me how']);
   });
 
-  it('shows the four current notes with no headings and one button for an account that saw 2 (AC-WC1.3, AC-WC5.5)', () => {
+  it('shows the five current notes with no headings and one button for an account that saw 2 (AC-WC1.3, AC-WC5.5)', () => {
     const markup = render(2);
     expect(markup).not.toContain('<h3');
     expect(markup).not.toContain('Latest');
