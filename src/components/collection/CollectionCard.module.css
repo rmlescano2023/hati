@@ -106,6 +106,16 @@
   color: var(--text3);
 }
 
+/* The due line stays on one line at any width (AC-3.7); it is short. */
+.due {
+  white-space: nowrap;
+}
+
+/* "Overdue since …": #f09287 on --surface is about 7:1 (AC-3.9). */
+.overdue {
+  color: var(--danger-text);
+}
+
 /* A claim waiting for this account's answer, visible on the collapsed card (round 3): a glossy
    green pill with dark text, a soft glow and a gentle light sweep behind the text. */
 .toConfirm {

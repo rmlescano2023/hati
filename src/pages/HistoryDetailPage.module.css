@@ -49,6 +49,11 @@
   overflow-wrap: anywhere;
 }
 
+/* "Overdue since …" inside the meta line, about 8:1 on --bg. */
+.overdue {
+  color: var(--danger-text);
+}
+
 /* The export and its neighbour, side by side at the end of the header row. */
 .actions {
   display: flex;

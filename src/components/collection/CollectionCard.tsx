@@ -17,7 +17,8 @@ import {
   type CollectionLine,
 } from '../../lib/collection';
 import type { Claim } from '../../types';
-import { formatLocalDate, formatLocalDateTime, sortNames } from '../../lib/format';
+import { canEditDueDate, dueDisplay } from '../../lib/dueDate';
+import { formatLocalDate, formatLocalDateTime, sortNames, todayIso } from '../../lib/format';
 import { createId } from '../../lib/id';
 import { useFinishSoa } from '../../hooks/useFinishSoa';
 import {
@@ -34,6 +35,7 @@ import {
 import { isPracticeId } from '../../lib/practiceId';
 import { sessionDisplayTitle } from '../../lib/sessionLabel';
 import { ChangeMeDialog } from './ChangeMeDialog';
+import { DueDateButton } from './DueDateDialog';
 import { InviteMembersDialog } from './InviteMembersDialog';
 import { StopTrackingButton } from './StopTrackingButton';
 import { ExportSoaButton } from '../summary/ExportSoaButton';
@@ -195,6 +197,8 @@ export function CollectionCard({
   const joined = isJoined(session);
   const [inviting, setInviting] = useState(false);
   const finished = `Finished ${formatLocalDate(session.closedAt ?? session.createdAt)}`;
+  // Read at render, so a card left open overnight turns overdue without a reload (A17).
+  const due = dueDisplay(session, todayIso(), 'short');
   const bodyId = useId();
   const setup = card.bucket === 'needsSetup';
   // Only a card placed automatically by the profile name says nothing about who
@@ -234,6 +238,12 @@ export function CollectionCard({
       <span className={styles.title}>{title}</span>
       <span className={styles.meta}>{finished}</span>
       {joined && <span className={styles.meta}>{sharedByLine(session.organizerName ?? null)}</span>}
+      {/* Inside the header button, so its name includes it. "Overdue" is said in words, so colour is never the only cue. */}
+      {due !== null && (
+        <span className={`${styles.meta} ${styles.due} ${due.overdue ? styles.overdue : ''}`}>
+          {due.text}
+        </span>
+      )}
       {summaryDetail(card, expanded)
         .filter((part) => part !== '')
         .map((part) => (
@@ -317,6 +327,7 @@ export function CollectionCard({
       {expandable && expanded && setup && (
         <div id={bodyId} className={styles.body}>
           <ForOthers card={card} title={title} onPaid={onPaid} onAnnounce={onAnnounce} />
+          {canEditDueDate(session) && <DueDateButton session={session} title={title} />}
           <NeedsSetup card={card} onPlaced={onPlaced} extra={alreadySettled('md')} />
           {/* A card still in Needs setup can't be exported or shared yet, so it only gets the details (Q2). */}
           {onViewDetails && !isPracticeId(session.id) && (
@@ -433,6 +444,7 @@ export function CollectionCardBody({
               records={session.records}
               name={session.name}
               fileNameSuffix={(session.closedAt ?? session.createdAt).slice(0, 10)}
+              dueDate={session.dueDate ?? null}
               getInviteUrl={joined || !inviteUrlFor ? undefined : () => inviteUrlFor(session.id)}
             />
           </>
@@ -466,6 +478,8 @@ export function CollectionCardBody({
       ) : (
         hasLine && <YouAre card={card} title={title} onChanged={onChanged} />
       )}
+      {/* Outside the lines and Mark all, so it is never inside a tour target. History detail has its own in the header. */}
+      {!inHistory && canEditDueDate(session) && <DueDateButton session={session} title={title} />}
       {groups
         .filter((g) => g.lines.length > 0)
         .map((group) => (
