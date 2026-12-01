@@ -72,7 +72,7 @@ describe('WHATS_NEW_NOTES', () => {
       {
         version: 3,
         title: 'Payment due dates.',
-        body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed. Change it any time from the card.',
+        body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed.',
       },
       {
         version: 2,

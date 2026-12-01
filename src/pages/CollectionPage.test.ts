@@ -35,10 +35,58 @@ describe('"Need help?" on Collection (AC-TG8.1)', () => {
     expect(markup.indexOf('Need help?', help)).toBeLessThan(markup.indexOf('<svg', help));
   });
 
-  it('shows above the empty state too (AC-TG10.5)', () => {
-    const markup = render([], noop);
-    expect(markup).toContain('Nothing to collect yet');
-    expect(count(markup, 'id="collection-help"')).toBe(1);
+  it('is left out of the empty state, with or without + New Collection', () => {
+    for (const markup of [render([], noop, noop), render([], noop)]) {
+      expect(markup).toContain('Nothing to collect yet');
+      expect(markup).not.toContain('collection-help');
+      expect(markup).not.toContain('Need help?');
+      expect(markup).not.toContain('_helpRow_');
+    }
+  });
+
+  it('is left out of "All settled" too', () => {
+    // Ana paid 300 for Ana, Ben and Carla, and Ben and Carla have each paid her 100.00.
+    const pay = (debtor: string) => ({
+      id: `pay_${debtor}`,
+      debtor,
+      creditor: 'Ana',
+      amountCents: 10000,
+      createdAt: '2026-11-03T00:00:00.000Z',
+    });
+    const paid: Session = {
+      id: 'session_paid',
+      status: 'closed',
+      createdAt: '2026-11-01T12:00:00.000Z',
+      closedAt: '2026-11-02T12:00:00.000Z',
+      members: ['Ana', 'Ben', 'Carla'],
+      records: [
+        {
+          id: 'rec_1',
+          date: '2026-11-01',
+          payorMode: 'single',
+          payors: [{ member: 'Ana', amount: 0 }],
+          items: [
+            {
+              id: 'itm_1',
+              mode: 'equal',
+              name: 'Dinner',
+              totalPrice: 300,
+              owners: ['Ana', 'Ben', 'Carla'],
+            },
+          ],
+          createdAt: '2026-11-01T02:00:00.000Z',
+        },
+      ],
+      name: 'Bali Trip',
+      activityAt: null,
+      me: 'Ana',
+      finishedWithCollection: true,
+      payments: [pay('Ben'), pay('Carla')],
+    };
+    const markup = render([paid], noop);
+    expect(markup).toContain('All settled');
+    expect(markup).not.toContain('collection-help');
+    expect(markup).not.toContain('_helpRow_');
   });
 
   it('is absent without onHelp, as inside a practice or during the tour', () => {

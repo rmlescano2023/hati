@@ -1,19 +1,18 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { clampActivityAt } from '../../src/lib/activity.js';
 import { closedSessionMe } from '../../src/lib/joinedSessions.js';
-import { getUserId, lockSessionRole, ownsSession, pool } from '../_shared.js';
+import { getUserId, ownsSession, pool } from '../_shared.js';
 import {
+  carriesDueDate,
   finishDueDate,
-  isDueDateRequest,
   isPracticeSessionId,
   parseActivityInput,
-  parseDueDateInput,
   parseSessionInput,
 } from '../_validate.js';
 
 /**
- * `PUT` replaces one session; `PATCH` records that it was opened, or sets the
- * due date of a finished session; `DELETE` removes it.
+ * `PUT` replaces one session; `PATCH` records that it was opened; `DELETE`
+ * removes it.
  *
  * Writes are scoped to the session named in the path, which is the point of
  * the whole redesign: editing one item no longer rewrites an account's entire
@@ -151,48 +150,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method === 'PATCH') {
     const raw = typeof req.body === 'string' ? JSON.parse(req.body || 'null') : req.body;
 
-    // The organizer's due-date write is its own narrow request, so no other save can change or
-    // restore the date (BR-D5). It is told apart from the open by carrying a `dueDate` key.
-    if (isDueDateRequest(raw)) {
-      const input = parseDueDateInput(raw, Date.now());
-      if (!input) return res.status(400).json({ error: "That due date isn't valid." });
-
-      const client = await pool.connect();
-      try {
-        await client.sql`begin`;
-        const access = await lockSessionRole(client, userId, sessionId);
-        // Covers another account's id, and a session deleted since it was opened.
-        if (access === null) {
-          await client.sql`rollback`;
-          return res.status(404).json({ error: 'No such session.' });
-        }
-        if (access.role === 'participant') {
-          await client.sql`rollback`;
-          return res.status(403).json({
-            error: 'Only the organizer can change the due date.',
-            code: 'organizer_only',
-          });
-        }
-        const { rows: statusRows } = await client.sql<{ status: string }>`
-          select status from expense_sessions where id = ${sessionId}`;
-        if (statusRows[0]?.status !== 'closed') {
-          await client.sql`rollback`;
-          return res
-            .status(409)
-            .json({ error: "This session isn't finished yet.", code: 'not_finished' });
-        }
-        // The activity time is left alone: a due date isn't opening or editing the session.
-        await client.sql`
-          update expense_sessions set due_date = ${input.dueDate}::date
-          where id = ${sessionId} and user_id = ${userId}`;
-        await client.sql`commit`;
-        return res.status(200).json({ dueDate: input.dueDate });
-      } catch (err) {
-        await client.sql`rollback`;
-        throw err;
-      } finally {
-        client.release();
-      }
+    // A due date is final: only the save that finishes the session sets one (BR-D5). A body that
+    // still carries one, from a tab loaded before that rule, is refused before anything is read,
+    // so it can never be taken for an open below.
+    if (carriesDueDate(raw)) {
+      return res
+        .status(400)
+        .json({ error: "A due date can't be changed after Finish.", code: 'due_date_final' });
     }
 
     const sent = parseActivityInput(raw);

@@ -3,12 +3,9 @@ import {
   DUE_CHIPS,
   NO_DUE_CHOICE,
   addDays,
-  canEditDueDate,
-  choiceFor,
   dueChoiceDate,
   dueDateProblem,
   dueDisplay,
-  dueSavedText,
   hasUnpaidForOverdue,
   inServerDueRange,
   parseDueDate,
@@ -176,11 +173,6 @@ describe('the quick picks', () => {
     expect(toggleDueChip(away, 'pick', today)).toEqual({ chip: 'pick', date: '' });
   });
 
-  it('starts the edit dialog on the stored date under "Pick a date"', () => {
-    expect(choiceFor('2026-12-15')).toEqual({ chip: 'pick', date: '2026-12-15' });
-    expect(choiceFor(null)).toEqual(NO_DUE_CHOICE);
-  });
-
   it('reads an empty date as none', () => {
     expect(dueChoiceDate({ chip: 'pick', date: '' })).toBeNull();
     expect(dueChoiceDate({ chip: 'pick', date: '2026-12-15' })).toBe('2026-12-15');
@@ -228,80 +220,42 @@ describe('hasUnpaidForOverdue', () => {
 
 describe('dueDisplay', () => {
   it('is null without a date', () => {
-    expect(dueDisplay(session({ dueDate: null }), '2026-12-01', 'short')).toBeNull();
-    expect(dueDisplay(session({ dueDate: undefined }), '2026-12-01', 'short')).toBeNull();
+    expect(dueDisplay(session({ dueDate: null }), '2026-12-01')).toBeNull();
+    expect(dueDisplay(session({ dueDate: undefined }), '2026-12-01')).toBeNull();
   });
 
-  it('shows "Due Dec 15" before the date and on it', () => {
-    expect(dueDisplay(session(), '2026-12-01', 'short')).toEqual({
-      text: 'Due Dec 15',
+  it('shows the full date, "Due December 15, 2026", before the date and on it', () => {
+    expect(dueDisplay(session(), '2026-12-01')).toEqual({
+      text: 'Due December 15, 2026',
       overdue: false,
     });
-    expect(dueDisplay(session(), '2026-12-15', 'short')).toEqual({
-      text: 'Due Dec 15',
+    expect(dueDisplay(session(), '2026-12-15')).toEqual({
+      text: 'Due December 15, 2026',
       overdue: false,
     });
   });
 
   it('turns overdue the day after, while something is unpaid', () => {
-    expect(dueDisplay(session(), '2026-12-16', 'short')).toEqual({
-      text: 'Overdue since Dec 15',
+    expect(dueDisplay(session(), '2026-12-16')).toEqual({
+      text: 'Overdue since December 15, 2026',
       overdue: true,
     });
   });
 
   it('stays a neutral "Due" once everything is paid (Q2)', () => {
     const paid = session({ payments: [pay('Ben'), pay('Carla')] });
-    expect(dueDisplay(paid, '2026-12-16', 'short')).toEqual({ text: 'Due Dec 15', overdue: false });
+    expect(dueDisplay(paid, '2026-12-16')).toEqual({
+      text: 'Due December 15, 2026',
+      overdue: false,
+    });
   });
 
-  it("adds the year when it isn't this year", () => {
-    expect(dueDisplay(session({ dueDate: '2027-01-05' }), '2026-12-01', 'short')?.text).toBe(
-      'Due Jan 5, 2027',
+  it('always gives the year, this year or another', () => {
+    expect(dueDisplay(session({ dueDate: '2027-01-05' }), '2026-12-01')?.text).toBe(
+      'Due January 5, 2027',
     );
-    expect(dueDisplay(session({ dueDate: '2026-12-15' }), '2027-01-02', 'short')?.text).toBe(
-      'Overdue since Dec 15, 2026',
-    );
-  });
-
-  it('has a long form for History detail', () => {
-    expect(dueDisplay(session(), '2026-12-01', 'long')?.text).toBe('Due December 15, 2026');
-    expect(dueDisplay(session(), '2026-12-16', 'long')?.text).toBe(
+    expect(dueDisplay(session({ dueDate: '2026-12-15' }), '2027-01-02')?.text).toBe(
       'Overdue since December 15, 2026',
     );
-  });
-});
-
-describe('canEditDueDate', () => {
-  it('is true for an organizer with a line unpaid', () => {
-    expect(canEditDueDate(session())).toBe(true);
-  });
-
-  it('is false for a joined member, a practice session and a draft', () => {
-    expect(canEditDueDate(session({ role: 'participant', me: 'Ben' }))).toBe(false);
-    expect(canEditDueDate(session({ id: 'practice_1' }))).toBe(false);
-    expect(canEditDueDate(session({ status: 'draft' }))).toBe(false);
-  });
-
-  it('is false with no lines', () => {
-    expect(canEditDueDate(session({ records: [] }))).toBe(false);
-  });
-
-  it('is false once every line is paid, and true again when a payment is undone', () => {
-    expect(canEditDueDate(session({ payments: [pay('Ben'), pay('Carla')] }))).toBe(false);
-    expect(canEditDueDate(session({ payments: [pay('Ben')] }))).toBe(true);
-  });
-
-  it('is not held back by a pending claim, which pays nothing', () => {
-    expect(canEditDueDate(session({ payments: [pay('Ben')], claims: [claim('Carla')] }))).toBe(
-      true,
-    );
-  });
-});
-
-describe('dueSavedText', () => {
-  it('says what was set or removed', () => {
-    expect(dueSavedText('2026-12-22', '2026-12-01')).toBe('Payment due date set to Dec 22.');
-    expect(dueSavedText(null, '2026-12-01')).toBe('Payment due date removed.');
   });
 });

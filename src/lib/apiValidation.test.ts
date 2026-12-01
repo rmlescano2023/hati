@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  carriesDueDate,
   finishDueDate,
-  isDueDateRequest,
   isPracticeSessionId,
   parseClaimDecision,
   parseClaimIdQuery,
   parseClaimsInput,
-  parseDueDateInput,
   parseInviteInput,
   parseCheckFlag,
   parseJoinedFlag,
@@ -375,38 +374,22 @@ describe('parseCheckFlag', () => {
   });
 });
 
-describe('the due-date write', () => {
+describe('the due date on a write', () => {
   const now = Date.UTC(2026, 11, 1, 12);
 
-  it('tells the due-date body from the activity one by its own key', () => {
-    expect(isDueDateRequest({ dueDate: '2026-12-15' })).toBe(true);
-    expect(isDueDateRequest({ dueDate: null })).toBe(true);
-    expect(isDueDateRequest({ dueDate: 5 })).toBe(true);
-    expect(isDueDateRequest({ activityAt: '2026-12-01T00:00:00.000Z' })).toBe(false);
-    expect(isDueDateRequest(null)).toBe(false);
-    expect(isDueDateRequest([])).toBe(false);
-    expect(isDueDateRequest('dueDate')).toBe(false);
+  it('spots a body that carries a due date, whatever its value', () => {
+    expect(carriesDueDate({ dueDate: '2026-12-15' })).toBe(true);
+    expect(carriesDueDate({ dueDate: null })).toBe(true);
+    expect(carriesDueDate({ dueDate: 5 })).toBe(true);
+    expect(carriesDueDate({ dueDate: 'x', activityAt: '2026-12-01T00:00:00.000Z' })).toBe(true);
   });
 
-  it('accepts a date in range and null', () => {
-    expect(parseDueDateInput({ dueDate: '2026-12-15' }, now)).toEqual({ dueDate: '2026-12-15' });
-    expect(parseDueDateInput({ dueDate: null }, now)).toEqual({ dueDate: null });
-  });
-
-  it('holds both edges of the server range', () => {
-    expect(parseDueDateInput({ dueDate: '2026-11-29' }, now)).toBeNull();
-    expect(parseDueDateInput({ dueDate: '2026-11-30' }, now)).toEqual({ dueDate: '2026-11-30' });
-    expect(parseDueDateInput({ dueDate: '2027-12-02' }, now)).toEqual({ dueDate: '2027-12-02' });
-    expect(parseDueDateInput({ dueDate: '2027-12-03' }, now)).toBeNull();
-  });
-
-  it('refuses an extra key and anything malformed', () => {
-    expect(parseDueDateInput({ dueDate: '2026-12-15', activityAt: 'x' }, now)).toBeNull();
-    for (const bad of ['2026-02-30', 'Dec 15', '20261215', '', 5, {}, undefined]) {
-      expect(parseDueDateInput({ dueDate: bad }, now)).toBeNull();
-    }
-    expect(parseDueDateInput(null, now)).toBeNull();
-    expect(parseDueDateInput([], now)).toBeNull();
+  it('is false for an activity body and for anything that is not a plain object', () => {
+    expect(carriesDueDate({ activityAt: '2026-12-01T00:00:00.000Z' })).toBe(false);
+    expect(carriesDueDate(null)).toBe(false);
+    expect(carriesDueDate([])).toBe(false);
+    expect(carriesDueDate('dueDate')).toBe(false);
+    expect(carriesDueDate(Object.create({ dueDate: 1 }))).toBe(false);
   });
 
   it('turns a bad date on a finishing save into none instead of failing', () => {
