@@ -366,6 +366,7 @@ export function CollectionPage({
   };
   // Only what still has something left is a card here; settled sessions are in History.
   const total = needsSetup.length + outstanding.length;
+  const emptyShown = showsEmptyState(sync.loaded, total);
 
   const renderCard = (card: Card) => {
     const id = card.session.id;
@@ -418,16 +419,19 @@ export function CollectionPage({
     <>
       {total === 0 ? (
         <>
-          <div className={styles.helpRow}>{help}</div>
+          {/* Before the first load there is no empty state to hold "Need help?", so it keeps its row. */}
+          {!emptyShown && <div className={styles.helpRow}>{help}</div>}
           {/* The card that moved may have been the last one, so its notice is here too. */}
           {movedNotice}
           {/* After a failed load the banner speaks instead of an empty state. */}
-          {showsEmptyState(sync.loaded, total) &&
+          {emptyShown &&
             (settled.length > 0 ? (
               <EmptyState
                 title="All settled"
                 description="Everything is paid. Settled sessions are in History."
-              />
+              >
+                {help}
+              </EmptyState>
             ) : (
               <EmptyState
                 title="Nothing to collect yet"
@@ -438,6 +442,7 @@ export function CollectionPage({
                     + New Collection
                   </Button>
                 )}
+                {help}
               </EmptyState>
             ))}
         </>
