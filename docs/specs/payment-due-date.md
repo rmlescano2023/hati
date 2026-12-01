@@ -1339,3 +1339,30 @@ assertions fail.
 
 **Size: small to medium.** About 25 files, mostly deletions, plus one CSS layout and one JSX move.
 Risk is low: no data or schema change, and the only API change is a refusal.
+
+### 13.13 Round 1 (2026-12-01): owner feedback after the first local check
+
+The owner approved both changes. They replace what 13.4 and 13.6 say where they differ.
+
+- **No pill (supersedes 13.4's pill, AC-10.1 "pill", AC-10.8).** The due date is bold text, no
+  background, border, radius or padding: `--warn-text` (amber) for "Due December 8, 2026" and
+  `--danger-text` (red) for "Overdue since …", by the same overdue rule. The line, the bar and the
+  wrap are as in 13.4; with no padding the bar sits evenly between the two dates, and a wrapped
+  date lines up with "Finished". Contrast on the card's `--surface` (#1c1f25): amber #e0b357 is
+  8.45:1 and red #f09287 is 7.21:1. On the hover fill `--surface2` they are 7.67:1 and 6.53:1.
+  All pass AA (4.5:1). The earlier optional faint border is dropped with the pill, and so is
+  `line-height: 1.4`.
+- **No "Need help?" on an empty Collection (supersedes 13.6, AC-11.1 to AC-11.4 and AC-11.6's help
+  part).** With no cards (`total === 0`) it is gone in "Nothing to collect yet", in "All settled" and
+  before the first load. The round-0 move into `EmptyState` is undone: no `emptyShown`, no `{help}`
+  child, and the pre-load `.helpRow` is gone. It stays beside "Summary" when there are cards
+  (AC-11.5's "still beside Summary"). The profile-error branch is unchanged: it returns before
+  `total` is known, so it still shows `.helpRow` and "Need help?" there. `.helpRow`'s comment now
+  names only that case.
+- **Focus return.** `App.tsx` focuses `collection-help` with `getElementById(id)?.focus()`, so a
+  missing id does nothing. The guide can still start from an empty Collection through the
+  first-visit offer (AC-TG10.5) or the account menu's Tutorials, and neither depends on that button
+  (neither sets `focusHelp`).
+- **Tests.** `CollectionPage.test.ts`: the three empty renders must not contain `collection-help`,
+  "Need help?" or `_helpRow_`. `dueDate.test.ts`: `.due` and `.overdue` set colour (and bold) and
+  have no background, border or padding.
