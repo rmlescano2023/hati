@@ -1,7 +1,9 @@
+import { Children, type ReactElement, type ReactNode } from 'react';
+import { View } from '@react-pdf/renderer';
 import { describe, expect, it } from 'vitest';
 import { TransactionTable } from './TransactionTable';
 import { computeColumnWidths } from './layout';
-import { includes, monoCells, textCells, type Cell } from './pdfTree.testutil';
+import { elementsOf, includes, monoCells, textCells, type Cell } from './pdfTree.testutil';
 import { palette, styles } from './styles';
 import { billAmounts } from '../lib/bill';
 import { getItemShares, getItemTotal } from '../lib/calculations';
@@ -92,7 +94,9 @@ describe('TransactionTable (T-PDF)', () => {
   it('keeps the sizes where the text fits, at 3 members', () => {
     const { cells } = cellsFor(3, 515.28);
     const mono = monoCells(cells);
-    const itemAndTotal = mono.filter((c) => kind(c, styles.cellNum) || kind(c, styles.totalCellNum));
+    const itemAndTotal = mono.filter(
+      (c) => kind(c, styles.cellNum) || kind(c, styles.totalCellNum),
+    );
     expect(itemAndTotal.length).toBeGreaterThan(0);
     for (const cell of itemAndTotal) expect(cell.style.fontSize).toBe(7.5);
     const sub = mono.filter((c) => kind(c, styles.lineCellNum));
@@ -105,5 +109,101 @@ describe('TransactionTable (T-PDF)', () => {
     const sub = cells.filter((c) => kind(c, styles.lineCell) || kind(c, styles.lineCellNum));
     expect(sub.length).toBeGreaterThan(0);
     for (const cell of sub) expect(cell.style.color).toBe(palette.text2);
+  });
+
+  describe('page breaks', () => {
+    type Node = ReactElement<{ style?: unknown; minPresenceAhead?: number; children?: ReactNode }>;
+
+    const lineOf = (n: number): BillLine => ({
+      kind: 'shared',
+      members: ['A'],
+      name: `Line ${n}`,
+      amount: 10,
+    });
+
+    /** A group whose last item is a plain row, or a receipt with `lineCount` lines. */
+    function lastItemGroup(lineCount: number): BreakdownGroup {
+      const plain: PurchaseItem = {
+        id: 'plain',
+        mode: 'custom',
+        name: 'Plain',
+        amounts: { A: 10 },
+      };
+      const bill = Array.from({ length: lineCount }, (_, i) => lineOf(i));
+      const last: PurchaseItem =
+        lineCount === 0
+          ? { id: 'last', mode: 'custom', name: 'Last', amounts: { A: 10 } }
+          : { id: 'last', mode: 'custom', name: 'Last', amounts: billAmounts(bill, ['A']), bill };
+      const rows = [rowOf(plain), rowOf(last)];
+      return {
+        key: 'g',
+        date: '2026-11-16',
+        payorMode: 'single',
+        payors: [{ member: 'A', amount: 20 }],
+        rows,
+        totals: { A: 20 },
+        grandTotal: 20,
+      };
+    }
+
+    const render = (group: BreakdownGroup) =>
+      TransactionTable({ group, members: ['A'], columns: computeColumnWidths(1, 515.28) }) as Node;
+
+    /** Every View carrying a `minPresenceAhead` above zero, in document order. */
+    const presenceViews = (node: Node) =>
+      elementsOf(node, View).filter((el) => Number(el.props.minPresenceAhead) > 0);
+
+    it('puts the anchor beside the group, so a break moves the whole group', () => {
+      const [anchor, group] = Children.toArray(render(lastItemGroup(0)).props.children) as Node[];
+      expect(anchor.props.style).toBe(styles.groupAnchor);
+      expect(anchor.props.minPresenceAhead).toBeGreaterThan(0);
+      expect(group.props.style).toBe(styles.tableGroup);
+      // Inside the group, a break would leave the fixed header row behind.
+      expect(elementsOf(group.props.children, View).map((el) => el.props.style)).not.toContain(
+        styles.groupAnchor,
+      );
+      expect(presenceViews(group)).not.toContain(anchor);
+    });
+
+    it('carries no presence on the group title', () => {
+      const [, group] = Children.toArray(render(lastItemGroup(0)).props.children) as Node[];
+      const title = elementsOf(group.props.children, View).find(
+        (el) => el.props.style === styles.groupHeader,
+      );
+      expect(title).toBeDefined();
+      expect(title!.props.minPresenceAhead).toBeUndefined();
+    });
+
+    it.each([
+      ['no receipt lines', 0, 'its item row'],
+      ['one receipt line', 1, 'the wrapper holding the row and its line'],
+      ['two or more receipt lines', 3, 'its last line'],
+    ])('keeps the Total with the last row, for %s (%s)', (_label, lineCount) => {
+      const [, group] = Children.toArray(render(lastItemGroup(lineCount)).props.children) as Node[];
+      const asked = presenceViews(group);
+      // Exactly one element asks, and it is larger than the Total row's own height.
+      expect(asked).toHaveLength(1);
+      expect(asked[0].props.minPresenceAhead).toBeGreaterThanOrEqual(30);
+
+      const views = elementsOf(group.props.children, View);
+      const lineRows = views.filter(
+        (el) => el.props.style && includes(el.props.style as never, styles.lineRow),
+      );
+      if (lineCount === 0) expect(includes(asked[0].props.style as never, styles.row)).toBe(true);
+      else if (lineCount === 1) expect(asked[0].props.style).toBeUndefined();
+      else expect(asked[0]).toBe(lineRows[lineRows.length - 1]);
+    });
+
+    it('never gives another row a presence of undefined', () => {
+      // react-pdf reads the prop whenever the key exists, so undefined becomes NaN.
+      for (const n of [0, 1, 3]) {
+        const [, group] = Children.toArray(render(lastItemGroup(n)).props.children) as Node[];
+        for (const el of elementsOf(group.props.children, View)) {
+          if ('minPresenceAhead' in el.props) {
+            expect(el.props.minPresenceAhead).not.toBeUndefined();
+          }
+        }
+      }
+    });
   });
 });
