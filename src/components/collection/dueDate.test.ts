@@ -1,10 +1,9 @@
 import { createElement, type ReactNode } from 'react';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DueDatePicker } from './DueDatePicker';
-import { DueDateDialog } from './DueDateDialog';
 import { CollectionPage } from '../../pages/CollectionPage';
 import { HistoryDetailPage } from '../../pages/HistoryDetailPage';
 import { PracticeProfileProvider } from '../../context/ProfileContext';
@@ -12,8 +11,7 @@ import { PracticeSessionsProvider } from '../../context/SessionsStoreContext';
 import type { Session } from '../../types';
 
 /**
- * The due date on the picker, the edit dialog, the Collection card and History detail, rendered
- * through the practice providers so no request is ever sent. The practice profile is "Ana", so an
+ * The due date on the picker, the Collection card and History detail, rendered through the practice providers so no request is ever sent. The practice profile is "Ana", so an
  * owned session whose pick is Ana lands as hers. "Today" is Dec 1, 2026 in local time.
  */
 
@@ -97,6 +95,7 @@ const headerOf = (markup: string) => {
 
 const ADD = 'Add a due date';
 const CHANGE = 'Change due date';
+const EDIT_CONTROLS = [ADD, CHANGE, 'data-due-date-edit'];
 
 /** Dec 1, 2026 at noon, local time, for as long as a test needs it. */
 const onDec = (day: number) => {
@@ -112,6 +111,7 @@ describe('DueDatePicker', () => {
         onChange: () => {},
         today: '2026-12-01',
         labelId: 'x',
+        label: 'Payment due (optional)',
       }),
     ).replace(/<!-- -->/g, '');
 
@@ -143,112 +143,64 @@ describe('DueDatePicker', () => {
   });
 });
 
-describe('DueDateDialog', () => {
-  const render = (session: Session) =>
-    wrap(
-      [session],
-      createElement(DueDateDialog, { session, onClose: () => {}, onSaved: () => {} }),
-    );
-
+describe('the due pill on a Collection card', () => {
   beforeEach(() => onDec(1));
   afterEach(() => vi.useRealTimers());
 
-  it('opens on the stored date under "Pick a date", with Remove, and Save off until it changes', () => {
-    const markup = render(finished('session_own'));
-    expect(markup).toContain('Payment due date');
-    expect(markup).toContain(
-      "Shows in Collection and on the SOA. An SOA you've already sent keeps the date it had.",
-    );
-    expect(markup).toMatch(/aria-pressed="true"[^>]*>Pick a date</);
-    expect(markup).toContain('value="2026-12-15"');
-    expect(markup).toContain('Remove due date');
-    expect(markup).toMatch(/<button type="submit"[^>]*disabled=""[^>]*>Save</);
-  });
+  const noEdit = (markup: string) => {
+    for (const control of EDIT_CONTROLS) expect(markup).not.toContain(control);
+  };
 
-  it('offers no Remove, and no pressed chip, when there is no date yet', () => {
-    const markup = render(finished('session_own', { dueDate: null }));
-    expect(markup).not.toContain('Remove due date');
-    expect(markup).not.toContain('aria-pressed="true"');
-  });
-
-  it('shows a stored date that has passed as out of range at once, and can still remove it', () => {
-    const markup = render(finished('session_own', { dueDate: '2026-11-20' }));
-    expect(markup).toContain('Pick today or a later date.');
-    expect(markup).toContain('Remove due date');
-  });
-
-  it('never touches the finish SOA or a download (AC-4.12)', () => {
-    const code = source('./DueDateDialog.tsx');
-    expect(code).not.toContain('finishSoaJobs');
-    expect(code).not.toContain('downloadSoa');
-  });
-});
-
-describe('the due line and the edit button on a Collection card', () => {
-  beforeEach(() => onDec(1));
-  afterEach(() => vi.useRealTimers());
-
-  it('puts "Due Dec 15" after "Finished" inside the header button', () => {
+  it('puts "Finished", a hidden bar and the "Due" pill in that order inside the header button', () => {
     const header = headerOf(collection([finished('session_own')]));
-    expect(header).toContain('Finished November 2, 2026');
-    expect(header).toContain('Due Dec 15');
-    expect(header.indexOf('Finished')).toBeLessThan(header.indexOf('Due Dec 15'));
+    expect(header).toMatch(
+      /Finished November 2, 2026<\/span><span[^>]*><span aria-hidden="true"[^>]*>\|<\/span><span class="_due_[^"]*">Due December 15, 2026<\/span>/,
+    );
     expect(header).not.toContain('Overdue');
   });
 
-  it('turns red as "Overdue since Dec 15" the day after, while something is unpaid', () => {
+  it('turns red as "Overdue since December 15, 2026" the day after, while something is unpaid', () => {
     vi.setSystemTime(new Date(2026, 11, 16, 12));
     const header = headerOf(collection([finished('session_own')]));
-    expect(header).toContain('Overdue since Dec 15');
-    expect(header).toMatch(/class="[^"]*_overdue_[^"]*"[^>]*>Overdue since Dec 15/);
+    expect(header).toMatch(
+      /class="[^"]*_due_[^"]*_overdue_[^"]*"[^>]*>Overdue since December 15, 2026</,
+    );
   });
 
   it('is not red on the due day itself', () => {
     vi.setSystemTime(new Date(2026, 11, 15, 12));
     const header = headerOf(collection([finished('session_own')]));
-    expect(header).toContain('Due Dec 15');
+    expect(header).toContain('Due December 15, 2026');
     expect(header).not.toMatch(/_overdue_/);
   });
 
-  it('shows nothing without a date', () => {
-    const markup = collection([finished('session_own', { dueDate: null })]);
-    expect(markup).not.toContain('Due Dec');
-    expect(markup).not.toContain('Overdue');
+  it('shows no bar and no pill without a date', () => {
+    const header = headerOf(collection([finished('session_own', { dueDate: null })]));
+    expect(header).toContain('Finished November 2, 2026');
+    expect(header).not.toContain('|');
+    expect(header).not.toContain('_dueSep_');
+    expect(header).not.toContain('Due ');
+    expect(header).not.toContain('Overdue');
   });
 
-  it('offers "Change due date" on the open card, labelled for a screen reader', () => {
-    const markup = collection([finished('session_own')], 'session_own');
-    expect(markup).toContain(CHANGE);
-    expect(markup).toContain('aria-label="Change the payment due date of Bali Trip"');
-    expect(markup).not.toContain(ADD);
+  it('puts the date before "Shared by" on a joined card, read-only', () => {
+    const markup = collection([joined()], 'session_joined');
+    const header = headerOf(markup);
+    expect(header).toContain('Due December 15, 2026');
+    expect(header).toContain('Shared by Ana');
+    expect(header.indexOf('Due December 15, 2026')).toBeLessThan(header.indexOf('Shared by'));
+    noEdit(markup);
   });
 
-  it('offers "Add a due date" when there is none, and nothing on a collapsed card', () => {
-    const open = collection([finished('session_own', { dueDate: null })], 'session_own');
-    expect(open).toContain(ADD);
-    expect(open).toContain('aria-label="Add a payment due date to Bali Trip"');
-    expect(collection([finished('session_own')])).not.toContain(CHANGE);
+  it('turns red for a joined member while a line of theirs is unpaid', () => {
+    vi.setSystemTime(new Date(2026, 11, 16, 12));
+    expect(headerOf(collection([joined()], 'session_joined'))).toContain(
+      'Overdue since December 15, 2026',
+    );
   });
 
-  it('keeps the row out of the lines and out of Mark all', () => {
-    const markup = collection([finished('session_own')], 'session_own');
-    const row = markup.indexOf('data-due-date-edit');
-    const owed = markup.indexOf('data-tour="collection-owed"');
-    const markAll = markup.indexOf('data-tour="collection-mark-all"');
-    expect(row).toBeGreaterThan(-1);
-    expect(row).toBeLessThan(owed);
-    expect(row).toBeLessThan(markAll);
-    expect(markup.slice(owed, markup.indexOf('</section>', owed))).not.toContain(CHANGE);
-  });
-
-  it('puts the row directly after "You are"', () => {
-    const markup = collection([finished('session_own')], 'session_own');
-    expect(markup.indexOf('You are')).toBeGreaterThan(-1);
-    expect(markup.indexOf('You are')).toBeLessThan(markup.indexOf(CHANGE));
-  });
-
-  it('shows the line and the button on a Needs setup card, before the question', () => {
-    const unplaced = finished('session_setup', {
+  const unplaced = () =>
+    finished('session_setup', {
       me: null,
       members: ['Zed', 'Ben', 'Carla'],
       records: [
@@ -270,32 +222,28 @@ describe('the due line and the edit button on a Collection card', () => {
         },
       ],
     });
-    const markup = collection([unplaced], 'session_setup');
-    expect(markup).toContain('Which one are you?');
-    expect(markup).toContain('Due Dec 15');
-    expect(markup.indexOf(CHANGE)).toBeGreaterThan(-1);
-    expect(markup.indexOf(CHANGE)).toBeLessThan(markup.indexOf('Which one are you?'));
+
+  it('shows the same line on a Needs setup card', () => {
+    const header = headerOf(collection([unplaced()], 'session_setup'));
+    expect(header).toContain('Finished November 2, 2026');
+    expect(header).toContain('Due December 15, 2026');
   });
 
-  it('gives a practice session neither the line nor the button', () => {
+  it('gives a practice session no line and no date control', () => {
     const markup = collection([finished('practice_own', { dueDate: null })], 'practice_own');
-    expect(markup).not.toContain(ADD);
-    expect(markup).not.toContain(CHANGE);
+    expect(markup).not.toContain('Due ');
+    noEdit(markup);
   });
 
-  it('shows a joined member the date after "Shared by", read-only', () => {
-    const markup = collection([joined()], 'session_joined');
-    const header = headerOf(markup);
-    expect(header).toContain('Shared by Ana');
-    expect(header).toContain('Due Dec 15');
-    expect(header.indexOf('Shared by')).toBeLessThan(header.indexOf('Due Dec 15'));
-    expect(markup).not.toContain(CHANGE);
-    expect(markup).not.toContain(ADD);
-  });
+  describe('has no way to change the date', () => {
+    it('on the open organizer card, with a date or without one', () => {
+      noEdit(collection([finished('session_own')], 'session_own'));
+      noEdit(collection([finished('session_own', { dueDate: null })], 'session_own'));
+    });
 
-  it('turns red for a joined member while a line of theirs is unpaid', () => {
-    vi.setSystemTime(new Date(2026, 11, 16, 12));
-    expect(headerOf(collection([joined()], 'session_joined'))).toContain('Overdue since Dec 15');
+    it('on an open Needs setup card', () => {
+      noEdit(collection([unplaced()], 'session_setup'));
+    });
   });
 });
 
@@ -324,16 +272,16 @@ describe('the due date in History detail', () => {
     const markup = detail(finished('session_own', { dueDate: null }));
     expect(markup).toContain('Finished November 2, 2026 · Ana, Ben and Carla');
     expect(markup).not.toContain('Due');
-    expect(markup).toContain(ADD);
+    expect(markup).not.toContain(ADD);
   });
 
-  it('gives the organizer the button on its own row after the line', () => {
+  it('offers the organizer no way to change it', () => {
     const markup = detail(finished('session_own'));
-    expect(markup).toContain(CHANGE);
-    expect(markup.indexOf(CHANGE)).toBeGreaterThan(markup.indexOf('Ana, Ben and Carla</p>'));
+    expect(markup).toContain('Due December 15, 2026');
+    for (const control of EDIT_CONTROLS) expect(markup).not.toContain(control);
   });
 
-  it('stays neutral and has no button once everything is paid (Q2)', () => {
+  it('stays neutral once everything is paid (Q2)', () => {
     vi.setSystemTime(new Date(2026, 11, 16, 12));
     const markup = detail(finished('session_own', { payments: [pay('Ben'), pay('Carla')] }));
     expect(markup).toContain('Due December 15, 2026');
@@ -342,7 +290,7 @@ describe('the due date in History detail', () => {
     expect(markup).not.toContain(ADD);
   });
 
-  it('shows a joined member the date and no button, and keeps "Shared by … · You joined as"', () => {
+  it('shows a joined member the date, and keeps "Shared by … · You joined as"', () => {
     const markup = detail(joined());
     expect(markup).toContain('Due December 15, 2026');
     expect(markup).toContain('Shared by Ana · You joined as Ben');
@@ -369,24 +317,31 @@ describe('the styles', () => {
   };
   const topLevel = (css: string) => split(css).rest;
 
-  it('keeps every phone rule of the new components inside the 640px query', () => {
-    for (const path of ['./DueDatePicker.module.css', './DueDateDialog.module.css']) {
-      const css = source(path);
-      expect(css, path).toContain('@media (max-width: 640px)');
-      expect(topLevel(css), path).not.toContain('flex-basis');
-    }
-    expect(topLevel(source('./DueDatePicker.module.css'))).not.toContain('.chips > button');
-    expect(topLevel(source('./DueDateDialog.module.css'))).not.toContain('flex-wrap: wrap');
+  it('keeps every phone rule of the picker inside the 640px query', () => {
+    const css = source('./DueDatePicker.module.css');
+    expect(css).toContain('@media (max-width: 640px)');
+    expect(topLevel(css)).not.toContain('flex-basis');
+    expect(topLevel(css)).not.toContain('.chips > button');
   });
 
-  it('adds no phone rule to the card or to History detail', () => {
+  it('has no edit dialog left', () => {
+    expect(existsSync(resolve(__dirname, './DueDateDialog.tsx'))).toBe(false);
+    expect(existsSync(resolve(__dirname, './DueDateDialog.module.css'))).toBe(false);
+  });
+
+  it('wraps the card line with no phone rule, so a desktop card where it fits is one line', () => {
     const card = source('./CollectionCard.module.css');
-    expect(split(card).phone).not.toMatch(/\.(due|overdue)\b/);
-    expect(split(source('../../pages/HistoryDetailPage.module.css')).phone).not.toContain(
-      '.overdue',
-    );
-    expect(topLevel(card)).toContain('.due {');
-    expect(topLevel(card)).toContain('.overdue {');
-    expect(topLevel(source('../../pages/HistoryDetailPage.module.css'))).toContain('.overdue {');
+    expect(split(card).phone).not.toMatch(/\.(dates|datesRow|due|dueSep|overdue)\b/);
+    const top = topLevel(card);
+    expect(top).toMatch(/\.dates \{[^}]*overflow: hidden/);
+    expect(top).toMatch(/\.datesRow \{[^}]*flex-wrap: wrap[^}]*margin-left: -16px/);
+    expect(top).toContain('.due {');
+    expect(top).toContain('.overdue {');
+  });
+
+  it('keeps History detail free of phone rules for the overdue part', () => {
+    const css = source('../../pages/HistoryDetailPage.module.css');
+    expect(split(css).phone).not.toContain('.overdue');
+    expect(topLevel(css)).toContain('.overdue {');
   });
 });

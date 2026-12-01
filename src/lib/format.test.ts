@@ -6,7 +6,6 @@ import {
   formatLocalDateTime,
   formatMoney,
   formatSignedAmount,
-  formatShortDate,
   formatSignedMoney,
   formatWeekdayDate,
 } from './format';
@@ -69,19 +68,16 @@ describe('formatMoney and formatAmount with a negative (F-2)', () => {
   });
 });
 
-describe('formatShortDate and formatWeekdayDate', () => {
-  it('leave the year off in the same year', () => {
-    expect(formatShortDate('2026-12-15', '2026-12-01')).toBe('Dec 15');
+describe('formatWeekdayDate', () => {
+  it('leaves the year off in the same year', () => {
     expect(formatWeekdayDate('2026-12-04', '2026-12-01')).toBe('Fri, Dec 4');
   });
 
-  it("add the year when it isn't today's", () => {
-    expect(formatShortDate('2027-01-05', '2026-12-01')).toBe('Jan 5, 2027');
+  it("adds the year when it isn't today's", () => {
     expect(formatWeekdayDate('2027-01-05', '2026-12-01')).toBe('Tue, Jan 5, 2027');
   });
 
-  it('return unreadable input unchanged', () => {
-    expect(formatShortDate('soon', '2026-12-01')).toBe('soon');
+  it('returns unreadable input unchanged', () => {
     expect(formatWeekdayDate('soon', '2026-12-01')).toBe('soon');
   });
 });

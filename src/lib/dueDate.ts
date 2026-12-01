@@ -1,7 +1,6 @@
 import type { Session } from '../types';
-import { everyLinePaid, isJoined, settlementPairs } from './collection.js';
-import { formatLongDate, formatShortDate } from './format.js';
-import { isPracticeId } from './practiceId.js';
+import { isJoined, settlementPairs } from './collection.js';
+import { formatLongDate } from './format.js';
 
 /**
  * A payment due date is a calendar day, `YYYY-MM-DD`, with no time or time zone, so every screen
@@ -74,11 +73,6 @@ export type DueChoice = { chip: DueChip | null; date: string };
 
 export const NO_DUE_CHOICE: DueChoice = { chip: null, date: '' };
 
-/** The edit dialog's start: a stored date shows under "Pick a date" (AC-4.2); none presses nothing. */
-export function choiceFor(stored: string | null): DueChoice {
-  return stored === null ? NO_DUE_CHOICE : { chip: 'pick', date: stored };
-}
-
 /**
  * A tap on a chip (A11, BR-D6). The pressed chip releases to NO_DUE_CHOICE (AC-1.4). "Pick a date"
  * starts empty, so releasing or leaving it forgets what was typed (AC-1.5). A quick pick is
@@ -122,44 +116,17 @@ export function hasUnpaidForOverdue(
 export type DueDisplay = { text: string; overdue: boolean };
 
 /**
- * The due line, or null when the session has no date (BR-D9, A1). Overdue only when `today` is
- * after the date (never on it, AC-3.3) and `hasUnpaidForOverdue` holds (BR-D8). Once nothing is
- * unpaid it stays as a neutral "Due …" (Q2). 'short' is the card's ("Due Dec 15",
- * "Overdue since Dec 15", with the year added when it isn't today's year, AC-3.4); 'long' is History
- * detail's ("Due December 15, 2026", via formatLongDate).
+ * The due part of a card's or History detail's line, or null when the session has no date (BR-D9,
+ * A1). Overdue only when `today` is after the date (never on it, AC-3.3) and `hasUnpaidForOverdue`
+ * holds (BR-D8); once nothing is unpaid it stays a neutral "Due …" (Q2). Always the full date,
+ * "Due December 15, 2026" or "Overdue since December 15, 2026", via formatLongDate.
  */
 export function dueDisplay(
   session: Pick<Session, 'dueDate' | 'role' | 'me' | 'members' | 'records' | 'payments' | 'claims'>,
   today: string,
-  style: 'short' | 'long',
 ): DueDisplay | null {
   const due = session.dueDate ?? null;
   if (due === null) return null;
   const overdue = today > due && hasUnpaidForOverdue(session);
-  const day = style === 'short' ? formatShortDate(due, today) : formatLongDate(due);
-  return { text: `${overdue ? 'Overdue since' : 'Due'} ${day}`, overdue };
-}
-
-/**
- * Whether this viewer is offered "Change due date" or "Add a due date": the organizer of a finished,
- * non-practice session with at least one line still unpaid by confirmed payments (A3, A8, A10,
- * AC-4.13 with Q2). `everyLinePaid` is true for a session with no lines, so A10 is covered. An Undo
- * that leaves a line unpaid brings it back.
- */
-export function canEditDueDate(
-  session: Pick<Session, 'id' | 'status' | 'role' | 'members' | 'records' | 'payments'>,
-): boolean {
-  return (
-    !isJoined(session) &&
-    !isPracticeId(session.id) &&
-    session.status === 'closed' &&
-    !everyLinePaid(session)
-  );
-}
-
-/** The announcement after an edit: "Payment due date set to Dec 22." or "Payment due date removed." */
-export function dueSavedText(dueDate: string | null, today: string): string {
-  return dueDate === null
-    ? 'Payment due date removed.'
-    : `Payment due date set to ${formatShortDate(dueDate, today)}.`;
+  return { text: `${overdue ? 'Overdue since' : 'Due'} ${formatLongDate(due)}`, overdue };
 }

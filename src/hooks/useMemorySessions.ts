@@ -136,11 +136,9 @@ export function useMemorySessions(seed: Session[]): SessionsBackend {
       replaceAll,
       appendAll,
       // A practice session is never joined and has no one to remove, so these do nothing (BR-G9).
-      // It is never finished into History either, so it has no due date to set (A6).
       addJoinedSession: noop,
       leaveSession: noop,
       removeParticipant: () => Promise.resolve(false),
-      setDueDate: () => Promise.resolve(false),
       status: 'ready',
       loaded: true,
       error: null,

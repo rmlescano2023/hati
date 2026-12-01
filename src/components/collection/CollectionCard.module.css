@@ -106,13 +106,60 @@
   color: var(--text3);
 }
 
-/* The due line stays on one line at any width (AC-3.7); it is short. */
-.due {
+/* "Finished … | Due …". The row is pulled 16px to the left and every part starts with 16px of
+   room, so a part that wraps to a new line puts its bar in that room, where this box clips it:
+   no bar is ever left at the start or end of a line (MoneySummary's technique). */
+.dates {
+  display: block;
+  overflow: hidden;
+}
+
+.datesRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  margin-left: -16px;
+}
+
+/* Neither date ever breaks in the middle. */
+.finished {
+  padding-left: 16px;
   white-space: nowrap;
 }
 
-/* "Overdue since …": #f09287 on --surface is about 7:1 (AC-3.9). */
+.dueSide {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.dueSep {
+  width: 16px;
+  text-align: center;
+}
+
+/* The due date stands out as an amber pill in bold, as LineRow's "Unpaid" chip: --warn-text on
+   --warn-bg is about 7.9:1. The border is the same amber at low strength, so the pill's edge shows
+   on the card without a harder outline; the transparent line is the fallback for a browser without
+   color-mix. The padding is a pixel less than it would be without the border, so the pill's size
+   is the same either way. */
+.due {
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-color: color-mix(in srgb, var(--warn-text) 35%, transparent);
+  border-radius: var(--radius-pill);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+/* "Overdue since …": the same pill in red, --danger-text on --danger-bg, about 7.1:1, with a faint
+   red border to match. After .due so it wins at equal specificity. */
 .overdue {
+  border-color: color-mix(in srgb, var(--danger-text) 35%, transparent);
+  background: var(--danger-bg);
   color: var(--danger-text);
 }
 
