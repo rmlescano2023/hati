@@ -1,5 +1,6 @@
 import { parseActivityAt } from '../src/lib/activity.js';
 import { PAYMENTS_PER_REQUEST_MAX } from '../src/lib/collection.js';
+import { inServerDueRange, parseDueDate } from '../src/lib/dueDate.js';
 import { NICKNAMES_MAX, normaliseProfileName, type ProfileUpdate } from '../src/lib/profileName.js';
 import { isInviteToken } from '../src/lib/joinedSessions.js';
 import { isPracticeId } from '../src/lib/practiceId.js';
@@ -52,6 +53,36 @@ export function parseActivityInput(raw: unknown): string | null {
 
 const isPlainObject = (raw: unknown): raw is Record<string, unknown> =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw);
+
+/**
+ * Whether a `PATCH` body is the due-date write rather than the activity one: it has its own
+ * `dueDate` key, whatever the value, so a bad value is a 400 and never falls through to the open.
+ */
+export function isDueDateRequest(raw: unknown): raw is Record<string, unknown> {
+  return isPlainObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'dueDate');
+}
+
+/**
+ * The due-date write: `dueDate` alone, either null to remove the date or a real calendar day in the
+ * server's range (BR-D3). It is the whole request, so anything else is null and the handler answers
+ * 400. Removal skips the range, so a date that has since gone out of it can always be taken off.
+ */
+export function parseDueDateInput(raw: unknown, nowMs: number): { dueDate: string | null } | null {
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 1) return null;
+  const { dueDate } = raw;
+  if (dueDate === null) return { dueDate: null };
+  const day = parseDueDate(dueDate);
+  return day !== null && inServerDueRange(day, nowMs) ? { dueDate: day } : null;
+}
+
+/**
+ * The due date a finishing save stores. A date that is missing, malformed or out of range is simply
+ * no date, never a reason to fail: the session is finished either way (BR-D4).
+ */
+export function finishDueDate(raw: unknown, nowMs: number): string | null {
+  const day = parseDueDate(raw);
+  return day !== null && inServerDueRange(day, nowMs) ? day : null;
+}
 
 /** A name or id field: a non-empty string no longer than the server will store. */
 const isShortText = (raw: unknown): raw is string =>

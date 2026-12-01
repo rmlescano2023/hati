@@ -3,7 +3,6 @@ import { EmptyState } from '../components/shared/EmptyState';
 import { FinalSettlement } from '../components/summary/FinalSettlement';
 import { NetBalanceCards } from '../components/summary/NetBalanceCards';
 import { OwedMatrix, type MatrixView } from '../components/summary/OwedMatrix';
-import { ExportSoaButton } from '../components/summary/ExportSoaButton';
 import { CloseSessionButton } from '../components/summary/CloseSessionButton';
 import { useAppData } from '../context/AppDataContext';
 import {
@@ -14,8 +13,12 @@ import {
 } from '../lib/calculations';
 import { sortNames } from '../lib/format';
 
-export function SummaryPage({ onClosed }: { onClosed: () => void }) {
-  const { name, members, records } = useAppData();
+export function SummaryPage({
+  onClosed,
+}: {
+  onClosed: (closeSaved: Promise<boolean>, dueDate: string | null) => void;
+}) {
+  const { members, records } = useAppData();
   const [view, setView] = useState<MatrixView>('netted');
 
   const sortedMembers = useMemo(() => sortNames(members), [members]);
@@ -45,7 +48,6 @@ export function SummaryPage({ onClosed }: { onClosed: () => void }) {
         onViewChange={setView}
       />
       <NetBalanceCards balances={balances} />
-      <ExportSoaButton members={sortedMembers} records={records} name={name} />
       <CloseSessionButton onClosed={onClosed} />
     </>
   );

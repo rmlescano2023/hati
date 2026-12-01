@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Header } from './components/layout/Header';
 import { NavTabs, type TabId } from './components/layout/NavTabs';
+import navStyles from './components/layout/NavTabs.module.css';
 import { PageShell } from './components/layout/PageShell';
 import { SessionWorkspace } from './components/layout/SessionWorkspace';
 import { SyncBanner } from './components/layout/SyncBanner';
@@ -8,7 +9,7 @@ import { NewSessionDialog } from './components/sessions/NewSessionDialog';
 import type { SessionTabId } from './components/layout/SessionTabs';
 import { Button } from './components/shared/Button';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
-import { PlusIcon } from './components/shared/icons';
+import { CloseIcon, PlusIcon } from './components/shared/icons';
 import { useProfile } from './context/ProfileContext';
 import { useSessionsStore } from './context/SessionsStoreContext';
 import { HomePage } from './pages/HomePage';
@@ -24,16 +25,25 @@ import { WhatsNewDialog } from './components/onboarding/WhatsNewDialog';
 import { PracticeCollection } from './components/onboarding/guides/PracticeCollection';
 import { PracticeExpenses } from './components/onboarding/guides/PracticeExpenses';
 import { JoinFlow } from './components/join/JoinFlow';
+import { JoinSessionDialog } from './components/join/JoinSessionDialog';
+import { PlusMenu } from './components/layout/PlusMenu';
 import type { ScreenShape } from './components/onboarding/steps';
+import { finishSoaJobs } from './hooks/useFinishSoa';
 import { useInvites } from './hooks/useInvites';
 import { useOnboarding } from './hooks/useOnboarding';
+import { usePhoneWidth } from './hooks/usePhoneWidth';
 import { guideOfferDue, type Guide } from './lib/guideOffer';
 import { whatsNewNotes } from './lib/whatsNew';
-import { buildCollection, waitingForMeCount } from './lib/collection';
-import { joinFlowReady } from './lib/joinedSessions';
+import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collection';
+import { runFinishSoa } from './lib/finishSoa';
+import { sortNames } from './lib/format';
+import { isPracticeId } from './lib/practiceId';
+import { joinFlowReady, joinOffered } from './lib/joinedSessions';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
+import type { Session } from './types';
+import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
 /**
@@ -70,6 +80,15 @@ type Screen =
 /** The three screens that sit under a top-level tab and keep the tab bar. */
 const TOP_LEVEL = new Set<Screen['kind']>(['home', 'collection', 'history']);
 
+/**
+ * The ids of the controls that open "New Collection", so focus can go back to the one that did
+ * once the dialogs end without landing. By id because the control may be a new element by then.
+ */
+const PLUS_ID = 'new-session-plus';
+const NAV_JOIN_ID = 'nav-join';
+const COLLECTION_JOIN_ID = 'collection-join';
+type JoinOpener = typeof PLUS_ID | typeof NAV_JOIN_ID | typeof COLLECTION_JOIN_ID;
+
 export default function App() {
   const { sessions, createSession, deleteSession, recordOpen, sync } = useSessionsStore();
   const profile = useProfile();
@@ -84,16 +103,57 @@ export default function App() {
     },
     [getLink],
   );
+  // Finishing a session downloads its SOA, with the invite QR once the close has saved. It starts
+  // here rather than in Summary because Summary unmounts as the app moves on, and the invite
+  // request needs Clerk. The screen it lands on reads the job's progress.
+  const startFinishSoa = useCallback(
+    (session: Session, closeSaved: Promise<boolean>, dueDate: string | null) => {
+      finishSoaJobs.start(session.id, () =>
+        runFinishSoa({
+          needsLink: !isPracticeId(session.id) && !everyLinePaid(session),
+          closeSaved,
+          getInviteUrl: () => inviteUrlFor(session.id),
+          download: async (inviteUrl) => {
+            try {
+              await downloadSoa({
+                members: sortNames(session.members),
+                records: session.records,
+                name: session.name,
+                // The date `closeSession` stamps, so a later card export has the same name.
+                fileNameSuffix: new Date().toISOString().slice(0, 10),
+                inviteUrl,
+                // From the dialog, because `session` is the copy from before the close and has
+                // no date yet.
+                dueDate,
+              });
+            } catch (err) {
+              if (import.meta.env.DEV) console.warn('soa: could not create the PDF at finish', err);
+              throw err;
+            }
+          },
+        }),
+      );
+    },
+    [inviteUrlFor],
+  );
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
-  const [join, setJoin] = useState<{ raw: string; started: boolean } | null>(() => {
+  const [join, setJoin] = useState<{
+    raw: string;
+    started: boolean;
+    /** Set when the flow began in "New Collection": the control to give focus back to if it ends without landing. */
+    returnTo?: JoinOpener;
+  } | null>(() => {
     // A pure read, so StrictMode's second run of this initialiser is harmless. The stash is
     // cleared when the flow starts rather than here, so a refresh while "Loading your sessions…"
     // still gets the dialog, and one after it appeared doesn't (AC-5.3).
     const raw = peekJoin(browserStorage(), Date.now());
     return raw === null ? null : { raw, started: false };
   });
-  const joinActive = join !== null;
+  /** "New Collection" is open, with the control to give focus back to when it ends without landing. */
+  const [joinPaste, setJoinPaste] = useState<{ returnTo: JoinOpener } | null>(null);
+  // The paste dialog is a join prompt too, so everything that waits for the invite flow waits for it.
+  const joinActive = join !== null || joinPaste !== null;
   /** What a screen reader hears for something that must outlive the component that caused it. */
   const [announcement, setAnnouncement] = useState('');
   /** Whether the New Session prompt is open. */
@@ -252,6 +312,8 @@ export default function App() {
   const closeJoin = (
     to: { openSessionId: string; announce?: string; arrival?: 'finish' | 'join' | 'open' } | null,
   ) => {
+    // A join that began in "New Collection" gives focus back to the control it was opened from.
+    if (to === null && join?.returnTo) focusAfterJoin.current = join.returnTo;
     setJoin(null);
     if (to === null) return;
     window.scrollTo(0, 0);
@@ -261,6 +323,18 @@ export default function App() {
     setScreen({ kind: 'collection', openSessionId: to.openSessionId, arrival: to.arrival });
     if (to.announce) setAnnouncement(to.announce);
   };
+
+  /** The control to focus once "New Collection" and any join flow it started have closed without landing. */
+  const focusAfterJoin = useRef<JoinOpener | null>(null);
+  // By id and in an effect, because the browser's own focus return can't be relied on here: a menu
+  // item is gone by then, and the opener may be a new element, since the nav and empty-state Join
+  // controls are hidden while an invite flow is open. This runs after the dialogs have unmounted.
+  useEffect(() => {
+    const id = focusAfterJoin.current;
+    if (id === null || joinPaste !== null || join !== null) return;
+    focusAfterJoin.current = null;
+    document.getElementById(id)?.focus();
+  }, [join, joinPaste]);
 
   /**
    * The session the tour asked the user to create, so it can be cleared up
@@ -443,6 +517,39 @@ export default function App() {
     sessions.filter((s) => s.status === 'draft').length,
   );
   const showNewSession = !(screen.kind === 'home' && homeIsEmpty);
+  // The same for Collection: with no finished session at all, its empty state carries New
+  // Collection, so the desktop nav slot drops it. Every finished session is a card in one of the
+  // page's three groups, so "Nothing to collect yet" shows exactly when there are none. "All
+  // settled" keeps the nav button, as its empty state has none. The phone bar keeps New, because
+  // it also offers Session.
+  const collectionIsEmpty = showsEmptyState(
+    sync.loaded,
+    sessions.filter((s) => s.status === 'closed').length,
+  );
+
+  // CSS decides which nav-slot control is visible at each width; this decides what the phone + means
+  // (its name, its popup state, whether a tap opens the menu), which CSS can't set. It reads the same
+  // query the stylesheets use. Above the loading return because hooks can't follow it.
+  const phone = usePhoneWidth();
+  const joinAvailable = joinOffered({
+    loaded: sync.loaded,
+    profileStatus: profile.status,
+    phase,
+    practice: screen.kind === 'practice',
+    joinOpen: join !== null,
+  });
+  const plusOpensMenu = phone && joinAvailable;
+  /** The tab the phone + menu is open on, or null when it's closed. */
+  const [plusMenu, setPlusMenu] = useState<Screen['kind'] | null>(null);
+  // It closes when the tab changes, the window leaves phone width, or joining stops being offered:
+  // the tour starting, an invite flow opening.
+  if (plusMenu !== null && (plusMenu !== screen.kind || !plusOpensMenu)) setPlusMenu(null);
+
+  const focusPlus = () => document.getElementById(PLUS_ID)?.focus();
+  const openJoin = (returnTo: JoinOpener) => {
+    setPlusMenu(null);
+    setJoinPaste({ returnTo });
+  };
 
   // Claims waiting for this account's answer, from the same cards Collection shows. Hidden during
   // the first-run tour, whose step spotlights that tab, and while the profile is loading, because
@@ -456,25 +563,78 @@ export default function App() {
   );
 
   const nav = !TOP_LEVEL.has(screen.kind) ? null : (
-    <NavTabs
-      active={screen.kind as TabId}
-      onChange={(tab) => setScreen({ kind: tab })}
-      counts={{ collection: waitingCount }}
-      actions={
-        showNewSession && (
-          <Button
-            variant="primary"
-            fab
-            aria-label="New Session"
-            data-tour="new-session"
-            onClick={newSession}
-          >
-            <PlusIcon />
-            <span>+ New Session</span>
-          </Button>
-        )
-      }
-    />
+    <>
+      <NavTabs
+        active={screen.kind as TabId}
+        onChange={(tab) => setScreen({ kind: tab })}
+        counts={{ collection: waitingCount }}
+        actions={
+          <>
+            {showNewSession && (
+              // One mounted element at every width, so the tour's new-session target is never
+              // remounted or duplicated: "+ New Session" on desktop Home (hidden by CSS on desktop
+              // Collection and History), and the tab bar's last item, New, on a phone.
+              <Button
+                variant="primary"
+                id={PLUS_ID}
+                className={`${navStyles.newItem} ${screen.kind === 'home' ? '' : styles.phoneOnly}`}
+                aria-label={plusOpensMenu ? 'New session or collection' : 'New Session'}
+                aria-haspopup={plusOpensMenu ? 'menu' : undefined}
+                aria-expanded={plusOpensMenu ? plusMenu !== null : undefined}
+                aria-controls={plusMenu !== null ? 'plus-menu' : undefined}
+                data-tour="new-session"
+                onClick={
+                  plusOpensMenu
+                    ? () => setPlusMenu((m) => (m === null ? screen.kind : null))
+                    : newSession
+                }
+              >
+                {/* The icons show only on a phone (.tabIcon); × while the menu is open. */}
+                {plusMenu !== null ? (
+                  <CloseIcon className={navStyles.tabIcon} />
+                ) : (
+                  <PlusIcon className={navStyles.tabIcon} />
+                )}
+                <span className={navStyles.newWide}>+ New Session</span>
+                <span className={navStyles.newShort}>New</span>
+              </Button>
+            )}
+            {screen.kind === 'collection' && joinAvailable && !collectionIsEmpty && (
+              <Button
+                variant="primary"
+                id={NAV_JOIN_ID}
+                className={styles.desktopOnly}
+                onClick={() => openJoin(NAV_JOIN_ID)}
+              >
+                + New Collection
+              </Button>
+            )}
+          </>
+        }
+      />
+      {/* After the tab bar, not inside it: on a phone the bar is a fixed stacking context, and
+          inside it the menu's backdrop would sit over the tabs it must leave tappable. */}
+      {plusMenu !== null && (
+        <PlusMenu
+          toggleId={PLUS_ID}
+          onClose={(refocus) => {
+            setPlusMenu(null);
+            if (refocus) focusPlus();
+          }}
+          onNew={() => {
+            // Focus goes to New first, so the dialog's close hands focus back to it rather than
+            // to the menu item, which is gone by then.
+            focusPlus();
+            setPlusMenu(null);
+            setNaming(true);
+          }}
+          onJoin={() => {
+            focusPlus();
+            openJoin(PLUS_ID);
+          }}
+        />
+      )}
+    </>
   );
 
   // Whether a load has ever landed. Set while rendering rather than in an
@@ -607,6 +767,20 @@ export default function App() {
         />
       )}
       {join?.started && <JoinFlow raw={join.raw} onClose={closeJoin} />}
+      {joinPaste !== null && (
+        <JoinSessionDialog
+          onCancel={() => {
+            focusAfterJoin.current = joinPaste.returnTo;
+            setJoinPaste(null);
+          }}
+          onInvite={(token) => {
+            // Straight to a started flow: the user is signed in and everything has loaded, so
+            // there is no stash and no address change.
+            setJoin({ raw: token, started: true, returnTo: joinPaste.returnTo });
+            setJoinPaste(null);
+          }}
+        />
+      )}
       {naming && (
         <NewSessionDialog
           onCancel={() => setNaming(false)}
@@ -682,6 +856,7 @@ export default function App() {
           }
           previewSettled={screen.previewSettled}
           onHelp={phase === 'running' ? undefined : () => startTutorial('collection', 'help')}
+          onJoin={joinAvailable ? () => openJoin(COLLECTION_JOIN_ID) : undefined}
           onOfferClear={setCollectionClear}
           autoOpen={phase !== 'running'}
           arrival={screen.arrival}
@@ -750,7 +925,10 @@ export default function App() {
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
-          onClosed={() => {
+          onClosed={(closeSaved, dueDate) => {
+            // Before the move, so Collection finds the job already preparing.
+            const finished = sessions.find((s) => s.id === screen.sessionId);
+            if (finished) startFinishSoa(finished, closeSaved, dueDate);
             window.scrollTo(0, 0);
             setScreen({ kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' });
           }}

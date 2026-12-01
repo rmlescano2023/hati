@@ -6,6 +6,7 @@ import {
   JOIN_STASH_KEY,
   JOIN_STASH_MS,
   clearJoin,
+  inviteTokenFrom,
   inviteUrl,
   peekJoin,
   readJoinParam,
@@ -114,5 +115,60 @@ describe('main.tsx', () => {
     expect(render).toBeGreaterThan(-1);
     expect(stash).toBeLessThan(render);
     expect(strip).toBeLessThan(render);
+  });
+});
+
+describe('inviteTokenFrom', () => {
+  const T = 'abcdefghijklmnopqrstuv';
+
+  it('takes a bare token, with whitespace around it', () => {
+    expect(inviteTokenFrom(T)).toBe(T);
+    expect(inviteTokenFrom(`  ${T} \n`)).toBe(T);
+  });
+
+  it('reads the token out of a link, whatever its host or scheme', () => {
+    expect(inviteTokenFrom(`https://hati-uat.vercel.app/?join=${T}`)).toBe(T);
+    expect(inviteTokenFrom(`http://localhost:3000/?join=${T}`)).toBe(T);
+    expect(inviteTokenFrom(`hati.app/?join=${T}`)).toBe(T);
+  });
+
+  it('finds a link inside a chat message and drops trailing punctuation', () => {
+    expect(inviteTokenFrom(`Join here: https://hati.app/?join=${T}. Thanks!`)).toBe(T);
+    expect(inviteTokenFrom(`(https://hati.app/?join=${T})`)).toBe(T);
+    expect(inviteTokenFrom(`"https://hati.app/?join=${T}"`)).toBe(T);
+    expect(inviteTokenFrom(`https://hati.app/?join=${T}\u201D`)).toBe(T);
+  });
+
+  it('stops at the next parameter or the hash, and finds join after another parameter', () => {
+    expect(inviteTokenFrom(`https://hati.app/?join=${T}&x=1`)).toBe(T);
+    expect(inviteTokenFrom(`https://hati.app/?join=${T}#x`)).toBe(T);
+    expect(inviteTokenFrom(`https://hati.app/?x=1&join=${T}`)).toBe(T);
+  });
+
+  it('decodes a percent-encoded token and refuses a malformed escape', () => {
+    expect(inviteTokenFrom(`https://hati.app/?join=abcdefghijklmnopqrst%75v`)).toBe(T);
+    expect(inviteTokenFrom('https://hati.app/?join=abc%')).toBeNull();
+  });
+
+  it('uses the first join= only', () => {
+    const other = 'ABCDEFGHIJKLMNOPQRSTUV';
+    expect(inviteTokenFrom(`?join=${T} and ?join=${other}`)).toBe(T);
+    expect(inviteTokenFrom(`?join=short and ?join=${other}`)).toBeNull();
+  });
+
+  it('is null for anything that is not an invite', () => {
+    expect(inviteTokenFrom('')).toBeNull();
+    expect(inviteTokenFrom('   ')).toBeNull();
+    expect(inviteTokenFrom('hello there')).toBeNull();
+    expect(inviteTokenFrom('https://hati.app/')).toBeNull();
+    expect(inviteTokenFrom('https://hati.app/?join=')).toBeNull();
+    expect(inviteTokenFrom(`https://hati.app/?rejoin=${T}`)).toBeNull();
+    expect(inviteTokenFrom(`https://hati.app/?join=${T}x`)).toBeNull();
+    expect(inviteTokenFrom(`https://hati.app/?join=${T.slice(1)}`)).toBeNull();
+  });
+
+  it('refuses a bare token with a full stop and join= with no ? or & (A7 as written)', () => {
+    expect(inviteTokenFrom(`${T}.`)).toBeNull();
+    expect(inviteTokenFrom(`join=${T}`)).toBeNull();
   });
 });

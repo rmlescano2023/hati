@@ -49,6 +49,11 @@
   overflow-wrap: anywhere;
 }
 
+/* "Overdue since …" inside the meta line, about 8:1 on --bg. */
+.overdue {
+  color: var(--danger-text);
+}
+
 /* The export and its neighbour, side by side at the end of the header row. */
 .actions {
   display: flex;
@@ -83,9 +88,16 @@
   }
 }
 
-/* Delete is a quiet, destructive action beside the others. */
-.delete {
-  color: var(--danger-text);
+/* Delete is the destructive action beside the others: the default button surface, so its shape
+   shows against the page, with Button's danger text and faint danger edge. `.header` lifts these
+   over Button's own `.danger` and hover rules (finish-downloads-soa item 4). */
+.header .delete {
+  background: var(--surface2);
+}
+
+.header .delete:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
 }
 
 /* A notice that the session moved, or why it is in History: like Collection's move notice. */

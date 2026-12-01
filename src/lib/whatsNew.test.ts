@@ -65,6 +65,16 @@ describe('WHATS_NEW_NOTES', () => {
         body: "Collection now shows only what's still being paid; settled sessions are in History.",
       },
       {
+        version: 3,
+        title: 'New Collection.',
+        body: 'Got an invite link or a picture of its QR? On a computer, click + New Collection in Collection. On a phone, tap New and choose Collection. Then paste the link or upload the picture.',
+      },
+      {
+        version: 3,
+        title: 'Payment due dates.',
+        body: 'When you finish a session, you can set the date everyone should pay by. It shows on the SOA and on the Collection card, and turns red once it has passed. Change it any time from the card.',
+      },
+      {
         version: 2,
         title: 'Receipts, item by item.',
         body: "In Custom Amounts, type a receipt the way it's printed: what each person had, dishes people shared, discounts like PWD or senior, and service charges. Hati works out each person's share.",
@@ -91,7 +101,13 @@ describe('WHATS_NEW_NOTES', () => {
 
 describe('whatsNewNotes', () => {
   const titles = (notes: { title: string }[]) => notes.map((n) => n.title);
-  const latest = ['Joined sessions.', "“I've paid.”", 'Collection and History.'];
+  const latest = [
+    'Joined sessions.',
+    "“I've paid.”",
+    'Collection and History.',
+    'New Collection.',
+    'Payment due dates.',
+  ];
   const earlierAll = ['Receipts, item by item.', 'Guides.', 'Collection.', 'Your name.'];
 
   it.each([null, 0])('gives everything to an account that has seen %s (AC-WC1.1)', (seen) => {

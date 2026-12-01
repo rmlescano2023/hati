@@ -17,8 +17,10 @@ import {
   type CollectionLine,
 } from '../../lib/collection';
 import type { Claim } from '../../types';
-import { formatLocalDate, formatLocalDateTime, sortNames } from '../../lib/format';
+import { canEditDueDate, dueDisplay } from '../../lib/dueDate';
+import { formatLocalDate, formatLocalDateTime, sortNames, todayIso } from '../../lib/format';
 import { createId } from '../../lib/id';
+import { useFinishSoa } from '../../hooks/useFinishSoa';
 import {
   confirmOthersMessage,
   declineMessage,
@@ -33,6 +35,7 @@ import {
 import { isPracticeId } from '../../lib/practiceId';
 import { sessionDisplayTitle } from '../../lib/sessionLabel';
 import { ChangeMeDialog } from './ChangeMeDialog';
+import { DueDateButton } from './DueDateDialog';
 import { InviteMembersDialog } from './InviteMembersDialog';
 import { StopTrackingButton } from './StopTrackingButton';
 import { ExportSoaButton } from '../summary/ExportSoaButton';
@@ -194,6 +197,8 @@ export function CollectionCard({
   const joined = isJoined(session);
   const [inviting, setInviting] = useState(false);
   const finished = `Finished ${formatLocalDate(session.closedAt ?? session.createdAt)}`;
+  // Read at render, so a card left open overnight turns overdue without a reload (A17).
+  const due = dueDisplay(session, todayIso(), 'short');
   const bodyId = useId();
   const setup = card.bucket === 'needsSetup';
   // Only a card placed automatically by the profile name says nothing about who
@@ -214,15 +219,14 @@ export function CollectionCard({
     allPaid ||
     card.forOthers.length > 0;
 
-  // Placed in Mark all's row when that row shows, or in its own row when it doesn't. Only an
-  // Outstanding card offers it: a settled session has nothing left to collect, and a card still in
-  // Needs setup isn't placed yet (round 5). A practice session never shows it (AC-1.9), so the
-  // Collection guide's Mark all row is exactly as it was.
+  // Placed last in the open card's actions row. Only an Outstanding card offers it: a settled
+  // session has nothing left to collect, and a card still in Needs setup isn't placed yet
+  // (round 5). A practice session never shows it (AC-1.9), so the Collection guide's Mark all row
+  // is exactly as it was.
   const share =
     !joined && card.bucket === 'outstanding' && !isPracticeId(session.id) ? (
       <Button
         variant="primary"
-        className={styles.share}
         aria-label={`Share ${title} with members`}
         onClick={() => setInviting(true)}
       >
@@ -234,6 +238,12 @@ export function CollectionCard({
       <span className={styles.title}>{title}</span>
       <span className={styles.meta}>{finished}</span>
       {joined && <span className={styles.meta}>{sharedByLine(session.organizerName ?? null)}</span>}
+      {/* Inside the header button, so its name includes it. "Overdue" is said in words, so colour is never the only cue. */}
+      {due !== null && (
+        <span className={`${styles.meta} ${styles.due} ${due.overdue ? styles.overdue : ''}`}>
+          {due.text}
+        </span>
+      )}
       {summaryDetail(card, expanded)
         .filter((part) => part !== '')
         .map((part) => (
@@ -317,6 +327,7 @@ export function CollectionCard({
       {expandable && expanded && setup && (
         <div id={bodyId} className={styles.body}>
           <ForOthers card={card} title={title} onPaid={onPaid} onAnnounce={onAnnounce} />
+          {canEditDueDate(session) && <DueDateButton session={session} title={title} />}
           <NeedsSetup card={card} onPlaced={onPlaced} extra={alreadySettled('md')} />
           {/* A card still in Needs setup can't be exported or shared yet, so it only gets the details (Q2). */}
           {onViewDetails && !isPracticeId(session.id) && (
@@ -329,6 +340,7 @@ export function CollectionCard({
               </Button>
             </div>
           )}
+          <FinishSoaLine sessionId={session.id} />
         </div>
       )}
 
@@ -405,6 +417,41 @@ export function CollectionCardBody({
   const allPaid = everyonesPaid(card);
   const markAllShown =
     (joined || card.bucket === 'outstanding') && card.owedToYouOpenCents + card.youOweOpenCents > 0;
+  // View details and the card's export, for an open Outstanding card only. Needs setup has its own
+  // View details in the card, and a practice card has none, so the Collection guide's row is Mark
+  // all alone.
+  const showDetails =
+    !inHistory &&
+    card.bucket === 'outstanding' &&
+    onViewDetails !== undefined &&
+    !isPracticeId(session.id);
+  // Everything after Mark all, in the owner's order: Share, the row's one primary, comes last.
+  const actions =
+    !inHistory && (showDetails || share !== null) ? (
+      <>
+        {showDetails && (
+          <>
+            <Button
+              aria-label={`View details of ${title}`}
+              onClick={() => onViewDetails(session.id)}
+            >
+              View details
+            </Button>
+            <ExportSoaButton
+              layout="card"
+              sessionId={session.id}
+              members={sortNames(session.members)}
+              records={session.records}
+              name={session.name}
+              fileNameSuffix={(session.closedAt ?? session.createdAt).slice(0, 10)}
+              dueDate={session.dueDate ?? null}
+              getInviteUrl={joined || !inviteUrlFor ? undefined : () => inviteUrlFor(session.id)}
+            />
+          </>
+        )}
+        {share}
+      </>
+    ) : null;
   const groups: { direction: CollectionLine['direction']; lines: CollectionLine[] }[] = [
     { direction: 'owedToYou', lines: card.owedToYou },
     { direction: 'youOwe', lines: card.youOwe },
@@ -431,6 +478,8 @@ export function CollectionCardBody({
       ) : (
         hasLine && <YouAre card={card} title={title} onChanged={onChanged} />
       )}
+      {/* Outside the lines and Mark all, so it is never inside a tour target. History detail has its own in the header. */}
+      {!inHistory && canEditDueDate(session) && <DueDateButton session={session} title={title} />}
       {groups
         .filter((g) => g.lines.length > 0)
         .map((group) => (
@@ -464,47 +513,51 @@ export function CollectionCardBody({
         ))}
       {allPaid && <p className={styles.detail}>Every line in this session is marked as paid.</p>}
       {!inHistory && markAllShown && (
-        <MarkAll
-          card={card}
-          title={title}
-          onPaid={onPaid}
-          joined={joined}
-          extra={joined ? null : share}
-        />
+        <MarkAll card={card} title={title} onPaid={onPaid} joined={joined} extra={actions} />
       )}
       {!joined && card.presettled && (
         <UndoSettled card={card} title={title} onPaid={inHistory ? onPaid : undefined} />
       )}
-      {!inHistory && share !== null && !markAllShown && (
-        <div className={styles.shareRow}>{share}</div>
+      {/* The same row without Mark all, under the same divider. It has no tour target. */}
+      {!inHistory && !markAllShown && actions !== null && (
+        <div className={`${styles.markAll} ${styles.actionsRow}`}>{actions}</div>
       )}
-      {/* View details and the card's export: the last row, a sibling after Mark all's row and never
-          inside the element the tour points at. Needs setup has its own, in the card. */}
-      {!inHistory &&
-        card.bucket === 'outstanding' &&
-        onViewDetails &&
-        !isPracticeId(session.id) && (
-          <div className={styles.detailsRow}>
-            <Button
-              aria-label={`View details of ${title}`}
-              onClick={() => onViewDetails(session.id)}
-            >
-              View details
-            </Button>
-            <ExportSoaButton
-              layout="card"
-              members={sortNames(session.members)}
-              records={session.records}
-              name={session.name}
-              fileNameSuffix={(session.closedAt ?? session.createdAt).slice(0, 10)}
-              getInviteUrl={joined || !inviteUrlFor ? undefined : () => inviteUrlFor(session.id)}
-            />
-          </div>
-        )}
       {/* Outside every row, so it is never a flex item and never inside the tour target. */}
       {!inHistory && inviteDialog}
     </div>
   );
+}
+
+/**
+ * What became of the SOA that finishing started, for a session that landed in Needs setup, which
+ * has no Download SOA of its own to show it. Nothing shows once it went out with its QR or needed
+ * none, and a practice card never has a job.
+ */
+function FinishSoaLine({ sessionId }: { sessionId: string }) {
+  const status = useFinishSoa(sessionId);
+  if (status === 'preparing') {
+    return (
+      <p role="status" className={styles.detail}>
+        Preparing SOA…
+      </p>
+    );
+  }
+  if (status === 'noQr') {
+    return (
+      <p role="status" className={styles.finishNote}>
+        Downloaded without the invite QR, because the link couldn&apos;t be loaded. Download it
+        again from View details to include it.
+      </p>
+    );
+  }
+  if (status === 'failed') {
+    return (
+      <p role="status" className={styles.finishError}>
+        Couldn&apos;t create the SOA. Download it from View details.
+      </p>
+    );
+  }
+  return null;
 }
 
 /**
@@ -780,7 +833,7 @@ function MarkAll({
   title: string;
   onPaid: (ok: boolean) => void;
   joined: boolean;
-  /** Share, when it goes in this row: straight after Mark all, which stays the row's first button. */
+  /** View details, Download SOA and Share, whichever the card offers: after Mark all, which stays the row's first button. */
   extra?: ReactNode;
 }) {
   const { addClaims, addPayments } = useSessionsStore();
@@ -789,7 +842,7 @@ function MarkAll({
   return (
     <div
       ref={row}
-      className={`${styles.markAll} ${extra ? styles.withShare : ''}`}
+      className={`${styles.markAll} ${extra ? styles.actionsRow : ''}`}
       data-tour="collection-mark-all"
     >
       <Button aria-label={`Mark all as paid in ${title}`} onClick={() => setConfirming(true)}>

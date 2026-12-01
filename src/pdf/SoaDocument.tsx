@@ -32,12 +32,15 @@ export type SoaProps = {
   name: string | null;
   /** The organizer's invite link, on a finished session's export from History only (BR-Q4). */
   inviteUrl?: string;
+  /** The payment due date, `YYYY-MM-DD`, printed under the grand total; null or absent for none. */
+  dueDate?: string | null;
 };
 
 function DocHeader({
   name,
   members,
   grandTotal,
+  dueDate,
   periodFrom,
   periodTo,
   generatedOn,
@@ -46,6 +49,7 @@ function DocHeader({
   name: string | null;
   members: string[];
   grandTotal: number;
+  dueDate: string | null;
   periodFrom: string;
   periodTo: string;
   generatedOn: string;
@@ -70,6 +74,14 @@ function DocHeader({
         <Text style={styles.headerValue}>{members.join(', ')}</Text>
         <Text style={[styles.headerLabel, { marginTop: 8 }]}>Grand Total</Text>
         <Text style={styles.grandTotal}>{formatPdfMoney(grandTotal)}</Text>
+        {/* Never overdue and never red, whoever reads it: the statement states the date, and the
+            app says whether it has passed (BR-D10). */}
+        {dueDate !== null && (
+          <>
+            <Text style={[styles.headerLabel, { marginTop: 8 }]}>Payment Due</Text>
+            <Text style={styles.headerValue}>{formatLongDate(dueDate)}</Text>
+          </>
+        )}
       </View>
     </View>
   );
@@ -169,7 +181,7 @@ function Footer() {
   );
 }
 
-export function SoaDocument({ members, records, name, inviteUrl }: SoaProps) {
+export function SoaDocument({ members, records, name, inviteUrl, dueDate }: SoaProps) {
   const sortedMembers = sortNames(members);
   const groups = groupRecordsForBreakdown(records, sortedMembers, 'asc');
   const raw = getRawOwedMatrix(records, sortedMembers);
@@ -203,6 +215,7 @@ export function SoaDocument({ members, records, name, inviteUrl }: SoaProps) {
           name={printable}
           members={sortedMembers}
           grandTotal={grandTotal}
+          dueDate={dueDate ?? null}
           periodFrom={periodFrom}
           periodTo={periodTo}
           generatedOn={generatedOn}
