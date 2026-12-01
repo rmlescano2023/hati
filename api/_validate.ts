@@ -55,24 +55,12 @@ const isPlainObject = (raw: unknown): raw is Record<string, unknown> =>
   typeof raw === 'object' && raw !== null && !Array.isArray(raw);
 
 /**
- * Whether a `PATCH` body is the due-date write rather than the activity one: it has its own
- * `dueDate` key, whatever the value, so a bad value is a 400 and never falls through to the open.
+ * Whether a `PATCH` body carries a due date, whatever its value. A due date is set only by the
+ * save that finishes a session and is never changed after, so the handler refuses such a body
+ * rather than let it reach the open's write (S13).
  */
-export function isDueDateRequest(raw: unknown): raw is Record<string, unknown> {
+export function carriesDueDate(raw: unknown): boolean {
   return isPlainObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'dueDate');
-}
-
-/**
- * The due-date write: `dueDate` alone, either null to remove the date or a real calendar day in the
- * server's range (BR-D3). It is the whole request, so anything else is null and the handler answers
- * 400. Removal skips the range, so a date that has since gone out of it can always be taken off.
- */
-export function parseDueDateInput(raw: unknown, nowMs: number): { dueDate: string | null } | null {
-  if (!isPlainObject(raw) || Object.keys(raw).length !== 1) return null;
-  const { dueDate } = raw;
-  if (dueDate === null) return { dueDate: null };
-  const day = parseDueDate(dueDate);
-  return day !== null && inServerDueRange(day, nowMs) ? { dueDate: day } : null;
 }
 
 /**

@@ -138,8 +138,8 @@ export type Session = {
   finishedWithCollection: boolean;
   /**
    * The day the organizer asked everyone to pay by, `YYYY-MM-DD`; absent or null means none. Only a
-   * finished session has one: it is set when the session is finished or later from its card, and
-   * a joined member sees it read-only.
+   * finished session has one: it is set only when the session is finished and never changed after,
+   * and a joined member sees it read-only.
    */
   dueDate?: string | null;
   /** Recorded payments, oldest first. Read-only on the session; written through `/api/payments`. */

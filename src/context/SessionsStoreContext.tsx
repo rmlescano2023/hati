@@ -96,8 +96,6 @@ type SessionsStoreValue = {
   leaveSession: (sessionId: string) => void;
   /** The organizer removes a joined account; see `useServerSessions`. */
   removeParticipant: (sessionId: string, member: string) => Promise<boolean>;
-  /** Sets or removes a finished session's due date; see `useServerSessions`. */
-  setDueDate: (sessionId: string, dueDate: string | null) => Promise<boolean>;
   /** Moves a draft to the top of Home because the user opened it. Silent; see BR-8. */
   recordOpen: (sessionId: string) => void;
   /**
@@ -207,7 +205,6 @@ function SessionsStoreCore({
     addJoinedSession,
     leaveSession,
     removeParticipant,
-    setDueDate,
     status,
     loaded,
     error,
@@ -475,7 +472,6 @@ function SessionsStoreCore({
       addJoinedSession,
       leaveSession,
       removeParticipant,
-      setDueDate,
       recordOpen,
       addMember,
       removeMember,
@@ -514,7 +510,6 @@ function SessionsStoreCore({
       addJoinedSession,
       leaveSession,
       removeParticipant,
-      setDueDate,
       recordOpen,
       addMember,
       removeMember,
