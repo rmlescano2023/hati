@@ -109,3 +109,12 @@ describe('wentToNextStep', () => {
     expect(wentToNextStep(TOUR_STEPS.length - 1, { kind: 'home' })).toBe(false);
   });
 });
+
+describe('the Summary step', () => {
+  it('says finishing downloads the statement, and still points at the Summary tab (AC-1.11)', () => {
+    const step = TOUR_STEPS.find((s) => s.target === 'tab-summary');
+    expect(step?.content).toBe(
+      'Summary works out who pays whom, cancelling debts that run both ways. When the numbers are final, finish the session: it downloads the statement as a PDF and starts collecting.',
+    );
+  });
+});

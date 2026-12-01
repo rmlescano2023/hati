@@ -2,6 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../shared/Button';
 import { SESSION_NAME_MAX } from '../../lib/sessionName';
 import confirmStyles from '../shared/ConfirmDialog.module.css';
+// The title and grey line are the New Collection dialog's own styles, shared so the
+// two prompts match. Imported after the confirm styles so the title's size wins.
+import joinStyles from '../join/JoinSessionDialog.module.css';
 import styles from './NewSessionDialog.module.css';
 
 type Props = {
@@ -96,14 +99,16 @@ export function NewSessionDialog({ onCancel, onCreate }: Props) {
           onCreate(draft);
         }}
       >
-        <h2 id="new-session-title" className={confirmStyles.title}>
-          Name your session
+        <h2 id="new-session-title" className={`${confirmStyles.title} ${joinStyles.title}`}>
+          New Session
         </h2>
+        <label htmlFor="new-session-name" className={joinStyles.subtitle}>
+          Add session name
+        </label>
         <input
+          id="new-session-name"
           type="text"
-          className={styles.input}
-          aria-label="Session name"
-          placeholder="e.g. Bali trip"
+          placeholder="e.g. Boracay trip"
           maxLength={SESSION_NAME_MAX}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

@@ -6,6 +6,7 @@ import { createId } from './id.js';
 import { normaliseSessionName } from './sessionName.js';
 import { parseActivityAt } from './activity.js';
 import { parseMe } from './collection.js';
+import { parseDueDate } from './dueDate.js';
 
 export const STORAGE_KEY = 'hati:data:v1';
 export const SCHEMA_VERSION = 2;
@@ -204,6 +205,7 @@ export function parseSession(raw: unknown): Session | null {
     : [];
 
   const status = raw.status === 'closed' ? 'closed' : 'draft';
+  const dueDate = parseDueDate(raw.dueDate);
   return {
     id,
     status,
@@ -226,6 +228,9 @@ export function parseSession(raw: unknown): Session | null {
     // An older body without it was finished before Collection.
     finishedWithCollection: raw.finishedWithCollection === true,
     payments: [],
+    // Left out when there is none, so a body without a date parses exactly as it did before. No
+    // range or status check here: the server's PUT and PATCH decide those.
+    ...(dueDate !== null && { dueDate }),
   };
 }
 

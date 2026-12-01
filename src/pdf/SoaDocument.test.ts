@@ -1,9 +1,10 @@
-import { Children, type ReactElement } from 'react';
+import { Children, isValidElement, type ReactElement } from 'react';
 import { describe, expect, it } from 'vitest';
-import { Link, Path, Svg } from '@react-pdf/renderer';
+import { Link, Path, Svg, View } from '@react-pdf/renderer';
 import { InviteBlock, OwedMatrixSection, SoaDocument } from './SoaDocument';
+import { NetBalancesSection } from './SettlementSection';
 import { breakdownPage } from './layout';
-import { elementsOf, includes, monoCells, textCells } from './pdfTree.testutil';
+import { elementsOf, flatten, includes, monoCells, textCells } from './pdfTree.testutil';
 import { styles } from './styles';
 import { encodeQr, qrPath } from '../lib/qr';
 import { QR_GOLDEN } from '../lib/qr.fixtures';
@@ -181,5 +182,79 @@ describe('the invite block (US-31, US-33)', () => {
     const lines = mono[0].text.split('\n');
     expect(lines).toHaveLength(2);
     for (const line of lines) expect(line.length).toBeLessThanOrEqual(72);
+  });
+});
+
+describe('the payment due date (AC-2.1 to AC-2.3, AC-2.6)', () => {
+  const build = (dueDate?: string | null) =>
+    SoaDocument({ members: ['Ana', 'Ben'], records: [], name: null, dueDate });
+  const pages = (doc: ReturnType<typeof build>) =>
+    Children.toArray(doc.props.children) as ReactElement<{ children: unknown }>[];
+  /** Page 1's header, expanded: components aren't expanded by the tree helpers. */
+  const header = (doc: ReturnType<typeof build>) => {
+    const [first] = Children.toArray(pages(doc)[0].props.children as never) as ReactElement<
+      Record<string, unknown>
+    >[];
+    return (first.type as (props: unknown) => ReactElement)(first.props);
+  };
+
+  it('prints PAYMENT DUE and the long date under the grand total, in the header styles', () => {
+    const cells = textCells(header(build('2026-12-15')));
+    const labels = cells.map((c) => c.text);
+    expect(labels.slice(-4)).toEqual([
+      'Grand Total',
+      expect.any(String),
+      'Payment Due',
+      'December 15, 2026',
+    ]);
+    const label = cells.find((c) => c.text === 'Payment Due')!;
+    expect(includes(label.raw, styles.headerLabel)).toBe(true);
+    expect(label.style.marginTop).toBe(8);
+    const value = cells.find((c) => c.text === 'December 15, 2026')!;
+    expect(includes(value.raw, styles.headerValue)).toBe(true);
+  });
+
+  it('prints nothing for no date, null or absent, and is never red', () => {
+    for (const none of [undefined, null]) {
+      const texts = textCells(header(build(none))).map((c) => c.text);
+      expect(texts).not.toContain('Payment Due');
+    }
+    const cells = textCells(header(build('2026-12-15')));
+    for (const cell of cells.filter(
+      (c) => c.text.includes('Payment Due') || c.text === 'December 15, 2026',
+    )) {
+      expect(JSON.stringify(cell.style)).not.toMatch(/danger|f09287/i);
+    }
+  });
+
+  it('leaves page 2 and the document title as they are', () => {
+    expect(pages(build('2026-12-15'))[1]).toEqual(pages(build())[1]);
+    expect(build('2026-12-15').props.title).toBe(build().props.title);
+  });
+});
+
+describe('NetBalancesSection (owner feedback round 11)', () => {
+  const grid = (count: number) => {
+    const section = NetBalancesSection({
+      balances: membersOf(count).map((member) => ({ member, amount: 10 })),
+    });
+    // The section's children are the title and then the grid of cards.
+    const children = Children.toArray(section.props.children as never);
+    return children.find(
+      (c): c is ReactElement<{ children: unknown; style: never }> =>
+        isValidElement(c) && c.type === View,
+    )!;
+  };
+
+  it('centres the cards on the page, so a short or wrapped last row is centred', () => {
+    const style = flatten(grid(3).props.style);
+    expect(style.justifyContent).toBe('center');
+    expect(style.flexDirection).toBe('row');
+    expect(style.flexWrap).toBe('wrap');
+  });
+
+  it('keeps the cards a quarter of the row wide, one per member', () => {
+    expect(flatten(styles.netCard).width).toBe('25%');
+    expect(Children.count(grid(5).props.children as never)).toBe(5);
   });
 });

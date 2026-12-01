@@ -55,6 +55,60 @@ export function formatLongDate(iso: string): string {
   return longDateFormatter.format(date);
 }
 
+const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+const shortDateYearFormatter = new Intl.DateTimeFormat('en-US', {
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+const weekdayDateFormatter = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+const weekdayDateYearFormatter = new Intl.DateTimeFormat('en-US', {
+  weekday: 'short',
+  year: 'numeric',
+  month: 'short',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+/** A calendar date as a UTC moment, or null if it isn't one, so the day never shifts. */
+function calendarDate(iso: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
+  const date = new Date(`${iso}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/**
+ * `"2026-12-15"` -> `"Dec 15"`, or `"Jan 5, 2027"` when its year isn't `today`'s. Parsed as UTC like
+ * `formatLongDate`; unreadable input is returned unchanged.
+ */
+export function formatShortDate(iso: string, today: string): string {
+  const date = calendarDate(iso);
+  if (!date) return iso;
+  const sameYear = iso.slice(0, 4) === today.slice(0, 4);
+  return (sameYear ? shortDateFormatter : shortDateYearFormatter).format(date);
+}
+
+/** The same with the weekday: `"Fri, Dec 4"`, or `"Tue, Jan 5, 2027"` in another year. */
+export function formatWeekdayDate(iso: string, today: string): string {
+  const date = calendarDate(iso);
+  if (!date) return iso;
+  const sameYear = iso.slice(0, 4) === today.slice(0, 4);
+  return (sameYear ? weekdayDateFormatter : weekdayDateYearFormatter).format(date);
+}
+
 const localDateFormatter = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
   month: 'long',

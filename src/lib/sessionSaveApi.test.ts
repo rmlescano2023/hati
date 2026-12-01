@@ -17,6 +17,13 @@ const db = vi.hoisted(() => ({
   stored: null as { status: string; members: string[]; me: string | null } | null,
   /** The members other accounts have joined as. */
   claimed: [] as string[],
+  /** How the caller relates to the session `lockSessionRole` finds: null is no relation at all. */
+  access: { role: 'owner' } as { role: 'owner' } | { role: 'participant'; member: string } | null,
+  /** The status the due-date PATCH reads back. */
+  status: 'closed',
+  /** Whether `ownsSession` finds the session, for the open's PATCH. */
+  owns: false,
+  locks: 0,
   connects: 0,
   statements: [] as Statement[],
 }));
@@ -30,13 +37,19 @@ vi.mock('../../api/_shared.js', () => {
       rows = db.stored ? [db.stored] : [];
     } else if (text.startsWith('select member from session_participants')) {
       rows = db.claimed.map((member) => ({ member }));
+    } else if (text.startsWith('select status from expense_sessions')) {
+      rows = [{ status: db.status }];
     }
     return Promise.resolve({ rows, rowCount: rows.length });
   };
   return {
     getUserId: async () => db.userId,
     ensureUser: async () => {},
-    ownsSession: async () => false,
+    ownsSession: async () => db.owns,
+    lockSessionRole: async () => {
+      db.locks += 1;
+      return db.access;
+    },
     pool: {
       sql,
       connect: async () => {
@@ -103,6 +116,13 @@ async function put(body: unknown = SESSION) {
   return res;
 }
 
+async function patch(body: unknown, id = 's1') {
+  const res = response();
+  const req = { method: 'PATCH', query: { id }, headers: {}, body };
+  await handler(req as unknown as VercelRequest, res as unknown as VercelResponse);
+  return res;
+}
+
 const sent = (prefix: string) => db.statements.filter((s) => s.text.startsWith(prefix));
 
 const DRAFT = { status: 'draft', members: [], me: null };
@@ -112,6 +132,10 @@ beforeEach(() => {
   db.userId = 'user_a';
   db.stored = null;
   db.claimed = [];
+  db.access = { role: 'owner' };
+  db.status = 'closed';
+  db.owns = false;
+  db.locks = 0;
   db.connects = 0;
   db.statements = [];
 });
@@ -227,5 +251,167 @@ describe('PUT /api/sessions/:id on a finished session (BR-R1, E1-17)', () => {
     await put(closed);
     expect(sent('delete from purchase_records')).toHaveLength(1);
     expect(sent('select member from session_participants')).toHaveLength(0);
+  });
+});
+
+describe('PUT /api/sessions/:id and the due date', () => {
+  const closing = { ...SESSION, status: 'closed', closedAt: '2026-11-02T00:00:00.000Z' };
+  /** A date well inside the server's range whatever day the tests run. */
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+  it('writes a due date when a draft is finished', async () => {
+    db.stored = DRAFT;
+    const res = await put({ ...closing, dueDate: soon });
+
+    expect(res.statusCode).toBe(200);
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('due_date = ?::date');
+    expect(update.values).toContain(soon);
+  });
+
+  it('writes none, and still finishes, when the date is out of range or malformed', async () => {
+    for (const dueDate of ['2001-01-01', '2999-01-01', '2026-02-30', 'Dec 15', 5]) {
+      db.statements = [];
+      db.stored = DRAFT;
+      const res = await put({ ...closing, dueDate });
+
+      expect(res.statusCode).toBe(200);
+      const [update] = sent('update expense_sessions');
+      expect(update.values).not.toContain(dueDate);
+      expect(update.values).toContain(null);
+      expect(sent('commit')).toHaveLength(1);
+    }
+  });
+
+  it('writes null for a draft that is saved as a draft, even when the body has a date', async () => {
+    db.stored = DRAFT;
+    await put({ ...SESSION, dueDate: soon });
+
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('due_date = ?::date');
+    expect(update.values).not.toContain(soon);
+  });
+
+  it('never mentions due_date for a stored finished session, whatever the body says', async () => {
+    db.stored = CLOSED;
+    await put({ ...closing, dueDate: soon });
+
+    const [update] = sent('update expense_sessions');
+    expect(update.text).not.toContain('due_date');
+    expect(update.values).not.toContain(soon);
+  });
+});
+
+describe('PATCH /api/sessions/:id with a due date', () => {
+  const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+
+  it('sets the date of a finished session for its organizer', async () => {
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ dueDate: soon });
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toBe(
+      'update expense_sessions set due_date = ?::date where id = ? and user_id = ?',
+    );
+    expect(update.values).toEqual([soon, 's1', 'user_a']);
+    expect(update.text).not.toContain('activity_at');
+    expect(sent('commit')).toHaveLength(1);
+    expect(sent('rollback')).toHaveLength(0);
+  });
+
+  it('removes it with null, whatever the range', async () => {
+    const res = await patch({ dueDate: null });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ dueDate: null });
+    expect(sent('update expense_sessions')[0].values).toEqual([null, 's1', 'user_a']);
+  });
+
+  it('is the same 200 when the same date is sent again', async () => {
+    expect((await patch({ dueDate: soon })).statusCode).toBe(200);
+    expect((await patch({ dueDate: soon })).statusCode).toBe(200);
+  });
+
+  it('is a 403 organizer_only for a participant, and writes nothing', async () => {
+    db.access = { role: 'participant', member: 'Ben' };
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body).toEqual({
+      error: 'Only the organizer can change the due date.',
+      code: 'organizer_only',
+    });
+    expect(sent('update expense_sessions')).toHaveLength(0);
+    expect(sent('rollback')).toHaveLength(1);
+    expect(sent('commit')).toHaveLength(0);
+  });
+
+  it('is a 404 for an account with no relation to the session, and writes nothing', async () => {
+    db.access = null;
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ error: 'No such session.' });
+    expect(sent('update expense_sessions')).toHaveLength(0);
+    expect(sent('rollback')).toHaveLength(1);
+  });
+
+  it('is a 409 not_finished for a draft, and writes nothing', async () => {
+    db.status = 'draft';
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual({ error: "This session isn't finished yet.", code: 'not_finished' });
+    expect(sent('update expense_sessions')).toHaveLength(0);
+    expect(sent('rollback')).toHaveLength(1);
+  });
+
+  it('is a 400 before any database work for a malformed or out-of-range date', async () => {
+    for (const dueDate of [
+      '2001-01-01',
+      '2999-01-01',
+      '2026-02-30',
+      'Dec 15',
+      '20261215',
+      '',
+      5,
+      {},
+    ]) {
+      const res = await patch({ dueDate });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({ error: "That due date isn't valid." });
+    }
+    expect(
+      (await patch({ dueDate: soon, activityAt: '2026-11-01T00:00:00.000Z' })).statusCode,
+    ).toBe(400);
+    expect(db.connects).toBe(0);
+    expect(db.statements).toHaveLength(0);
+  });
+
+  it('is a 401 without a user, and touches no database', async () => {
+    db.userId = null;
+    const res = await patch({ dueDate: soon });
+
+    expect(res.statusCode).toBe(401);
+    expect(db.connects).toBe(0);
+    expect(db.statements).toHaveLength(0);
+  });
+
+  it('is a 400 for a practice session id', async () => {
+    const res = await patch({ dueDate: soon }, 'practice_1');
+
+    expect(res.statusCode).toBe(400);
+    expect(db.connects).toBe(0);
+  });
+
+  it('leaves the open write alone: an activity body never takes the lock', async () => {
+    db.owns = true;
+    const res = await patch({ activityAt: '2026-11-05T00:00:00.000Z' });
+
+    expect(res.statusCode).toBe(204);
+    expect(db.locks).toBe(0);
+    expect(db.connects).toBe(0);
+    expect(sent('update expense_sessions')[0].text).toContain('activity_at = greatest');
   });
 });

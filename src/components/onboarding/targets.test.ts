@@ -87,3 +87,29 @@ describe('guide targets', () => {
     },
   );
 });
+
+describe('the new-session target (AC-5.13)', () => {
+  const declaredIn = (file: string) =>
+    [...readFileSync(file, 'utf8').matchAll(/data-tour="new-session"/g)].length;
+
+  it('is declared once in App.tsx (the + in the nav row) and once in HomePage.tsx (the empty state)', () => {
+    expect(declaredIn(resolve(SRC, 'App.tsx'))).toBe(1);
+    expect(declaredIn(resolve(SRC, 'pages/HomePage.tsx'))).toBe(1);
+  });
+
+  it('is declared nowhere else, so the + menu and the Join controls are never targets', () => {
+    const others = sources(SRC).filter(
+      (f) => !f.endsWith('/App.tsx') && !f.endsWith('/pages/HomePage.tsx'),
+    );
+    expect(others.filter((f) => declaredIn(f) > 0)).toEqual([]);
+  });
+
+  it('is not declared by the New menu or the New Collection dialog', () => {
+    for (const file of [
+      'components/layout/PlusMenu.tsx',
+      'components/join/JoinSessionDialog.tsx',
+    ]) {
+      expect(readFileSync(resolve(SRC, file), 'utf8')).not.toContain('data-tour');
+    }
+  });
+});

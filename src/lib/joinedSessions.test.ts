@@ -26,6 +26,7 @@ import {
   isInviteToken,
   joinAnswerFrom,
   joinFlowReady,
+  joinOffered,
   joinPreselect,
   joinReadOnlyLine,
   JOIN_CONFIRM_REST,
@@ -319,6 +320,34 @@ describe('joinFlowReady', () => {
     expect(joinFlowReady({ ...ready, profileStatus: 'loading' })).toBe(false);
     expect(joinFlowReady({ ...ready, phase: 'intro' })).toBe(false);
     expect(joinFlowReady({ ...ready, practice: true })).toBe(false);
+  });
+});
+
+describe('joinOffered', () => {
+  const ready = {
+    loaded: true,
+    profileStatus: 'ready',
+    phase: 'off',
+    practice: false,
+    joinOpen: false,
+  };
+
+  it('is true when everything has loaded and nothing else is showing', () => {
+    expect(joinOffered(ready)).toBe(true);
+  });
+
+  it('is stricter than joinFlowReady: a failed profile does not offer it', () => {
+    expect(joinOffered({ ...ready, profileStatus: 'loading' })).toBe(false);
+    expect(joinOffered({ ...ready, profileStatus: 'error' })).toBe(false);
+  });
+
+  it('waits out loading, the welcome, the tour, a practice and an open invite flow', () => {
+    expect(joinOffered({ ...ready, loaded: false })).toBe(false);
+    for (const phase of ['intro', 'running', 'done']) {
+      expect(joinOffered({ ...ready, phase })).toBe(false);
+    }
+    expect(joinOffered({ ...ready, practice: true })).toBe(false);
+    expect(joinOffered({ ...ready, joinOpen: true })).toBe(false);
   });
 });
 

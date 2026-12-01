@@ -34,6 +34,8 @@ type Props = {
   previewSettled?: boolean;
   /** Starts the Collection guide. "Need help?" shows only while this is given (AC-TG8.1). */
   onHelp?: () => void;
+  /** Opens "New Collection" from the empty state; absent (tour, not loaded, practice) it shows no button. */
+  onJoin?: () => void;
   /**
    * Told whether the once-only guide offer may open: the profile has loaded, and "Already settled?"
    * is neither due nor asked this visit (BR-TG8, BR-TG9). False again on unmount.
@@ -71,6 +73,7 @@ export function CollectionPage({
   canAsk,
   previewSettled = false,
   onHelp,
+  onJoin,
   onOfferClear,
   autoOpen = false,
   arrival,
@@ -428,8 +431,14 @@ export function CollectionPage({
             ) : (
               <EmptyState
                 title="Nothing to collect yet"
-                description="Finish a session and it will show up here."
-              />
+                description="Finish a session, or join one you were invited to, and it will show up here."
+              >
+                {onJoin && (
+                  <Button variant="primary" size="lg" id="collection-join" onClick={onJoin}>
+                    + New Collection
+                  </Button>
+                )}
+              </EmptyState>
             ))}
         </>
       ) : (

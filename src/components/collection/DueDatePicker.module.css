@@ -1,0 +1,57 @@
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* As MePicker's legend. */
+.label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* A pressed chip, as ModeToggle's active option. The parent selector keeps it above Button's own
+   rules whatever order the stylesheets load in. */
+.chips .on,
+.chips .on:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #0d1512;
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.error {
+  font-size: 12px;
+  color: var(--danger-text);
+}
+
+.confirm {
+  font-size: 13px;
+  color: var(--text);
+}
+
+/* Empty, it takes no room: the flex gap above it is pulled back. It is not display: none, which
+   would take it out of the accessibility tree and make the first announcement unreliable. */
+.confirm:empty {
+  margin-top: -6px;
+}
+
+@media (max-width: 640px) {
+  /* Two chips to a row on a phone, each at least 38px tall through Button's phone rule (AC-1.12). */
+  .chips > button {
+    flex: 1 1 calc(50% - 3px);
+  }
+}

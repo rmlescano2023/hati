@@ -34,7 +34,7 @@ type Props = {
 /**
  * The launcher. Lists every draft session so several trips or groups can run in
  * parallel; closed sessions live on the History tab. New sessions are started
- * from the action in the nav row.
+ * from the action in the nav row, or from the empty state's button.
  */
 export function HomePage({
   onOpenSession,

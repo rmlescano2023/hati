@@ -127,7 +127,8 @@ export const styles = StyleSheet.create({
   },
 
   /* --------------------------- net balances ------------------------------ */
-  netGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  // Centred so a short row, or a wrapped last one, sits in the middle of the page rather than hugging the left.
+  netGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },
   netCard: {
     width: '25%',
     padding: 4,

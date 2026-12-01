@@ -36,10 +36,17 @@ type SessionsStoreValue = {
   renameSession: (sessionId: string, rawName: string) => void;
   /**
    * Finishes a draft. `me` is who the user said they are in it, or null for no
-   * pick; it travels in the same save as the finish, so neither lands without
-   * the other.
+   * pick, and `dueDate` the day the organizer chose to be paid by, or null for
+   * none; both travel in the same save as the finish, so neither lands without
+   * the other. `onSettled` hears true once the server accepts that save, or
+   * false when it fails or there was nothing to finish; see `useServerSessions`.
    */
-  closeSession: (sessionId: string, me: string | null) => void;
+  closeSession: (
+    sessionId: string,
+    me: string | null,
+    dueDate: string | null,
+    onSettled?: (saved: boolean) => void,
+  ) => void;
   /** Sets who the user is in a finished session: a member, or `NOT_IN_SESSION`. */
   setMe: (sessionId: string, me: string) => void;
   /** Records payments on a finished session, all or nothing; see `useServerSessions`. */
@@ -89,6 +96,8 @@ type SessionsStoreValue = {
   leaveSession: (sessionId: string) => void;
   /** The organizer removes a joined account; see `useServerSessions`. */
   removeParticipant: (sessionId: string, member: string) => Promise<boolean>;
+  /** Sets or removes a finished session's due date; see `useServerSessions`. */
+  setDueDate: (sessionId: string, dueDate: string | null) => Promise<boolean>;
   /** Moves a draft to the top of Home because the user opened it. Silent; see BR-8. */
   recordOpen: (sessionId: string) => void;
   /**
@@ -198,6 +207,7 @@ function SessionsStoreCore({
     addJoinedSession,
     leaveSession,
     removeParticipant,
+    setDueDate,
     status,
     loaded,
     error,
@@ -280,19 +290,28 @@ function SessionsStoreCore({
   );
 
   const closeSession = useCallback(
-    (sessionId: string, me: string | null) => {
-      updateSession(sessionId, (session) =>
-        session.records.length === 0 || session.status === 'closed'
-          ? session
-          : {
-              ...session,
-              status: 'closed',
-              closedAt: new Date().toISOString(),
-              me: me ?? session.me,
-              // Finished by a Hati with Collection, in the same save that finishes it,
-              // so the mark can't be missing (Q1).
-              finishedWithCollection: true,
-            },
+    (
+      sessionId: string,
+      me: string | null,
+      dueDate: string | null,
+      onSettled?: (saved: boolean) => void,
+    ) => {
+      updateSession(
+        sessionId,
+        (session) =>
+          session.records.length === 0 || session.status === 'closed'
+            ? session
+            : {
+                ...session,
+                status: 'closed',
+                closedAt: new Date().toISOString(),
+                me: me ?? session.me,
+                dueDate,
+                // Finished by a Hati with Collection, in the same save that finishes it,
+                // so the mark can't be missing (Q1).
+                finishedWithCollection: true,
+              },
+        onSettled,
       );
     },
     [updateSession],
@@ -456,6 +475,7 @@ function SessionsStoreCore({
       addJoinedSession,
       leaveSession,
       removeParticipant,
+      setDueDate,
       recordOpen,
       addMember,
       removeMember,
@@ -494,6 +514,7 @@ function SessionsStoreCore({
       addJoinedSession,
       leaveSession,
       removeParticipant,
+      setDueDate,
       recordOpen,
       addMember,
       removeMember,
