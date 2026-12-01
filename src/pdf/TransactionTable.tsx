@@ -22,6 +22,16 @@ const fitted = (text: string, width: number, size: number) => ({
   fontSize: fitMonoFontSize(text, width, size),
 });
 
+/** How far below a group's anchor must have room, so its title never sits alone at a page foot. */
+const GROUP_PRESENCE = 110;
+
+/**
+ * Room the last row asks for below itself. It is larger than the Total row, and
+ * react-pdf caps it at the end of the siblings that follow, so it means "the
+ * Total must fit on this page too".
+ */
+const KEEP_WITH_TOTAL = 40;
+
 /**
  * One date/payor group.
  *
@@ -30,178 +40,197 @@ const fitted = (text: string, width: number, size: number) => ({
  *   cuts across pages instead of jumping wholesale to the next one;
  * - only individual rows carry `wrap={false}`, so a row's cells never split;
  * - the header row is `fixed`, so it reprints at the top of each continuation;
- * - the group title carries `minPresenceAhead` so it is never stranded alone at
- *   the bottom of a page.
+ * - a zero-height anchor beside the group carries `minPresenceAhead`, so a
+ *   group's title is never stranded at the bottom of a page and, when there is
+ *   no room, the whole group moves to the next page together;
+ * - the last printed row carries `minPresenceAhead` too, so a group's Total is
+ *   never left alone at the top of a continuation page.
  */
 export function TransactionTable({ group, members, columns }: Props) {
   return (
-    <View style={styles.tableGroup}>
+    <Fragment>
       {/*
-       * react-pdf skips a break for the *first* child of a container
-       * (`breakingImprovesPresence` is false when nothing precedes it), which
-       * would make the `minPresenceAhead` below a no-op. This zero-height
-       * anchor gives the title a predecessor so the rule actually applies.
+       * The anchor sits beside the group, not inside it, on purpose. A break
+       * decided inside the group leaves the group's `fixed` header row behind
+       * on the current page (react-pdf keeps fixed children on both sides of a
+       * split), which strands a column header at the foot of the page while the
+       * group's title and rows start on the next. Only a break decided one
+       * level up, at the page, moves the whole group. The anchor also gives the
+       * rule a predecessor: react-pdf skips a break for the first child of a
+       * container (`breakingImprovesPresence` is false when nothing precedes it).
        */}
-      <View style={styles.groupAnchor} />
-      <View style={styles.groupHeader} minPresenceAhead={110}>
-        <Text style={styles.groupDate}>{formatLongDate(group.date)}</Text>
-        <View style={styles.payorRow}>
-          {group.payorMode === 'single' || group.payors.length === 1 ? (
-            <Text style={styles.payorBadge}>Paid by {group.payors[0]?.member ?? '—'}</Text>
-          ) : (
-            group.payors.map((p) => (
-              <Text style={styles.payorBadge} key={p.member}>
-                {p.member} {formatPdfMoney(p.amount)}
-              </Text>
-            ))
-          )}
+      <View style={styles.groupAnchor} minPresenceAhead={GROUP_PRESENCE} />
+      <View style={styles.tableGroup}>
+        <View style={styles.groupHeader}>
+          <Text style={styles.groupDate}>{formatLongDate(group.date)}</Text>
+          <View style={styles.payorRow}>
+            {group.payorMode === 'single' || group.payors.length === 1 ? (
+              <Text style={styles.payorBadge}>Paid by {group.payors[0]?.member ?? '—'}</Text>
+            ) : (
+              group.payors.map((p) => (
+                <Text style={styles.payorBadge} key={p.member}>
+                  {p.member} {formatPdfMoney(p.amount)}
+                </Text>
+              ))
+            )}
+          </View>
         </View>
-      </View>
 
-      {/* `fixed` reprints this header on every page the group flows onto. */}
-      <View style={styles.headRow} fixed>
-        <Text style={[styles.headCell, { width: columns.item }]}>Item</Text>
-        <Text style={[styles.headCell, { width: columns.price, textAlign: 'right' }]}>Price</Text>
-        {members.map((m) => (
-          <Text key={m} style={[styles.headCell, { width: columns.member, textAlign: 'right' }]}>
-            {m}
-          </Text>
-        ))}
-      </View>
+        {/* `fixed` reprints this header on every page the group flows onto. */}
+        <View style={styles.headRow} fixed>
+          <Text style={[styles.headCell, { width: columns.item }]}>Item</Text>
+          <Text style={[styles.headCell, { width: columns.price, textAlign: 'right' }]}>Price</Text>
+          {members.map((m) => (
+            <Text key={m} style={[styles.headCell, { width: columns.member, textAlign: 'right' }]}>
+              {m}
+            </Text>
+          ))}
+        </View>
 
-      {group.rows.map((row) => {
-        // The receipt under the item, for an itemized item only (BR-CO14,
-        // BR-CA34). Order names are printed as item names are.
-        const lines = receiptRows(row.item);
+        {group.rows.map((row, rowIndex) => {
+          // The last printed element of the group keeps the Total with it. Which
+          // element that is depends on the item: its own row, the wrapper holding
+          // its row and only line, or its final line. `minPresenceAhead` must be
+          // 0 rather than undefined where it doesn't apply, because react-pdf
+          // reads the prop whenever the key is present.
+          const isLastItem = rowIndex === group.rows.length - 1;
+          const keepWithTotal = isLastItem ? KEEP_WITH_TOTAL : 0;
 
-        const itemRow = (
-          <View
-            style={lines ? [styles.row, { borderBottomWidth: 0 }] : styles.row}
-            // Alone, an item row can't split; with lines it sits in the keep-together
-            // wrapper below.
-            wrap={false}
-          >
-            <Text style={[styles.cell, { width: columns.item }]}>{row.item.name}</Text>
-            <Text
-              style={[
-                styles.cellNum,
-                { width: columns.price },
-                fitted(formatAmount(row.total), columns.price, 7.5),
-              ]}
+          // The receipt under the item, for an itemized item only (BR-CO14,
+          // BR-CA34). Order names are printed as item names are.
+          const lines = receiptRows(row.item);
+
+          const itemRow = (
+            <View
+              style={lines ? [styles.row, { borderBottomWidth: 0 }] : styles.row}
+              // Alone, an item row can't split; with lines it sits in the keep-together
+              // wrapper below.
+              wrap={false}
+              minPresenceAhead={lines ? 0 : keepWithTotal}
             >
-              {formatAmount(row.total)}
-            </Text>
-            {members.map((m) => {
-              const share = row.shares[m] ?? 0;
-              const text = share > 0 ? formatAmount(share) : '—';
-              return (
-                <Text
-                  key={m}
-                  style={[
-                    styles.cellNum,
-                    { width: columns.member },
-                    share <= 0 ? styles.muted : {},
-                    fitted(text, columns.member, 7.5),
-                  ]}
-                >
-                  {text}
-                </Text>
-              );
-            })}
-          </View>
-        );
+              <Text style={[styles.cell, { width: columns.item }]}>{row.item.name}</Text>
+              <Text
+                style={[
+                  styles.cellNum,
+                  { width: columns.price },
+                  fitted(formatAmount(row.total), columns.price, 7.5),
+                ]}
+              >
+                {formatAmount(row.total)}
+              </Text>
+              {members.map((m) => {
+                const share = row.shares[m] ?? 0;
+                const text = share > 0 ? formatAmount(share) : '—';
+                return (
+                  <Text
+                    key={m}
+                    style={[
+                      styles.cellNum,
+                      { width: columns.member },
+                      share <= 0 ? styles.muted : {},
+                      fitted(text, columns.member, 7.5),
+                    ]}
+                  >
+                    {text}
+                  </Text>
+                );
+              })}
+            </View>
+          );
 
-        if (!lines) return <Fragment key={row.item.id}>{itemRow}</Fragment>;
+          if (!lines) return <Fragment key={row.item.id}>{itemRow}</Fragment>;
 
-        /** An own order's price is in its member's column; the other rows print theirs here. */
-        const price = (line: ReceiptRow) =>
-          line.kind === 'order'
-            ? ''
-            : formatSignedAmount(line.kind === 'discount' ? -line.amount : line.amount);
+          /** An own order's price is in its member's column; the other rows print theirs here. */
+          const price = (line: ReceiptRow) =>
+            line.kind === 'order'
+              ? ''
+              : formatSignedAmount(line.kind === 'discount' ? -line.amount : line.amount);
 
-        const lineRow = (line: ReceiptRow, i: number) => (
-          <View
-            key={`${row.item.id}:${i}`}
-            style={
-              // The last line carries the rule an item row has, so an item and
-              // its lines read as one block, as on Breakdown.
-              i === lines.length - 1
-                ? [styles.lineRow, { borderBottomWidth: 1, borderBottomColor: '#f0efe9' }]
-                : styles.lineRow
-            }
-            wrap={false}
-          >
-            <Text style={[styles.lineCell, { width: columns.item }]}>
-              {receiptRowLabel(line).text}
-            </Text>
-            <Text
-              style={[
-                styles.lineCellNum,
-                { width: columns.price },
-                fitted(price(line), columns.price, 7),
-              ]}
+          const lineRow = (line: ReceiptRow, i: number) => (
+            <View
+              key={`${row.item.id}:${i}`}
+              style={
+                // The last line carries the rule an item row has, so an item and
+                // its lines read as one block, as on Breakdown.
+                i === lines.length - 1
+                  ? [styles.lineRow, { borderBottomWidth: 1, borderBottomColor: '#f0efe9' }]
+                  : styles.lineRow
+              }
+              wrap={false}
+              minPresenceAhead={i === lines.length - 1 && lines.length > 1 ? keepWithTotal : 0}
             >
-              {price(line)}
-            </Text>
-            {members.map((m) => {
-              const text = line.parts.has(m) ? formatSignedAmount(line.parts.get(m)!) : '';
-              return (
-                <Text
-                  key={m}
-                  style={[
-                    styles.lineCellNum,
-                    { width: columns.member },
-                    fitted(text, columns.member, 7),
-                  ]}
-                >
-                  {text}
-                </Text>
-              );
-            })}
-          </View>
-        );
+              <Text style={[styles.lineCell, { width: columns.item }]}>
+                {receiptRowLabel(line).text}
+              </Text>
+              <Text
+                style={[
+                  styles.lineCellNum,
+                  { width: columns.price },
+                  fitted(price(line), columns.price, 7),
+                ]}
+              >
+                {price(line)}
+              </Text>
+              {members.map((m) => {
+                const text = line.parts.has(m) ? formatSignedAmount(line.parts.get(m)!) : '';
+                return (
+                  <Text
+                    key={m}
+                    style={[
+                      styles.lineCellNum,
+                      { width: columns.member },
+                      fitted(text, columns.member, 7),
+                    ]}
+                  >
+                    {text}
+                  </Text>
+                );
+              })}
+            </View>
+          );
 
-        return (
-          <Fragment key={row.item.id}>
-            {/* The item row and its first line stay together, so an item is never
+          return (
+            <Fragment key={row.item.id}>
+              {/* The item row and its first line stay together, so an item is never
                 stranded at the foot of a page; later lines may break onto the
                 next page, under the repeated header (BR-CO15). */}
-            <View wrap={false}>
-              {itemRow}
-              {lineRow(lines[0], 0)}
-            </View>
-            {lines.slice(1).map((line, i) => lineRow(line, i + 1))}
-          </Fragment>
-        );
-      })}
-
-      <View style={styles.totalRow} wrap={false}>
-        <Text style={[styles.totalCell, { width: columns.item }]}>Total</Text>
-        <Text
-          style={[
-            styles.totalCellNum,
-            { width: columns.price },
-            fitted(formatAmount(group.grandTotal), columns.price, 7.5),
-          ]}
-        >
-          {formatAmount(group.grandTotal)}
-        </Text>
-        {members.map((m) => {
-          const text = group.totals[m] > 0 ? formatAmount(group.totals[m]) : '—';
-          return (
-            <Text
-              key={m}
-              style={[
-                styles.totalCellNum,
-                { width: columns.member },
-                fitted(text, columns.member, 7.5),
-              ]}
-            >
-              {text}
-            </Text>
+              <View wrap={false} minPresenceAhead={lines.length === 1 ? keepWithTotal : 0}>
+                {itemRow}
+                {lineRow(lines[0], 0)}
+              </View>
+              {lines.slice(1).map((line, i) => lineRow(line, i + 1))}
+            </Fragment>
           );
         })}
+
+        <View style={styles.totalRow} wrap={false}>
+          <Text style={[styles.totalCell, { width: columns.item }]}>Total</Text>
+          <Text
+            style={[
+              styles.totalCellNum,
+              { width: columns.price },
+              fitted(formatAmount(group.grandTotal), columns.price, 7.5),
+            ]}
+          >
+            {formatAmount(group.grandTotal)}
+          </Text>
+          {members.map((m) => {
+            const text = group.totals[m] > 0 ? formatAmount(group.totals[m]) : '—';
+            return (
+              <Text
+                key={m}
+                style={[
+                  styles.totalCellNum,
+                  { width: columns.member },
+                  fitted(text, columns.member, 7.5),
+                ]}
+              >
+                {text}
+              </Text>
+            );
+          })}
+        </View>
       </View>
-    </View>
+    </Fragment>
   );
 }
