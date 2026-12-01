@@ -143,7 +143,7 @@ describe('DueDatePicker', () => {
   });
 });
 
-describe('the due pill on a Collection card', () => {
+describe('the due text on a Collection card', () => {
   beforeEach(() => onDec(1));
   afterEach(() => vi.useRealTimers());
 
@@ -151,7 +151,7 @@ describe('the due pill on a Collection card', () => {
     for (const control of EDIT_CONTROLS) expect(markup).not.toContain(control);
   };
 
-  it('puts "Finished", a hidden bar and the "Due" pill in that order inside the header button', () => {
+  it('puts "Finished", a hidden bar and the "Due" text in that order inside the header button', () => {
     const header = headerOf(collection([finished('session_own')]));
     expect(header).toMatch(
       /Finished November 2, 2026<\/span><span[^>]*><span aria-hidden="true"[^>]*>\|<\/span><span class="_due_[^"]*">Due December 15, 2026<\/span>/,
@@ -174,7 +174,7 @@ describe('the due pill on a Collection card', () => {
     expect(header).not.toMatch(/_overdue_/);
   });
 
-  it('shows no bar and no pill without a date', () => {
+  it('shows no bar and no due text without a date', () => {
     const header = headerOf(collection([finished('session_own', { dueDate: null })]));
     expect(header).toContain('Finished November 2, 2026');
     expect(header).not.toContain('|');
@@ -337,6 +337,20 @@ describe('the styles', () => {
     expect(top).toMatch(/\.datesRow \{[^}]*flex-wrap: wrap[^}]*margin-left: -16px/);
     expect(top).toContain('.due {');
     expect(top).toContain('.overdue {');
+  });
+
+  it('highlights the due date as text only, with no pill', () => {
+    const top = topLevel(source('./CollectionCard.module.css'));
+    const rule = (name: string) =>
+      top.slice(top.indexOf(`${name} {`), top.indexOf('}', top.indexOf(`${name} {`)));
+    expect(rule('.due')).toContain('color: var(--warn-text)');
+    expect(rule('.due')).toContain('font-weight: 700');
+    expect(rule('.overdue')).toContain('color: var(--danger-text)');
+    for (const name of ['.due', '.overdue']) {
+      for (const property of ['background', 'border', 'padding']) {
+        expect(rule(name), `${name} ${property}`).not.toContain(property);
+      }
+    }
   });
 
   it('keeps History detail free of phone rules for the overdue part', () => {

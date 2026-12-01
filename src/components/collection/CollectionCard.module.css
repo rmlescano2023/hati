@@ -139,27 +139,16 @@
   text-align: center;
 }
 
-/* The due date stands out as an amber pill in bold, as LineRow's "Unpaid" chip: --warn-text on
-   --warn-bg is about 7.9:1. The border is the same amber at low strength, so the pill's edge shows
-   on the card without a harder outline; the transparent line is the fallback for a browser without
-   color-mix. The padding is a pixel less than it would be without the border, so the pill's size
-   is the same either way. */
+/* The due date stands out as bold amber text, as no pill: --warn-text on the card's --surface is
+   about 8.5:1 (7.7:1 on the hover fill). */
 .due {
-  padding: 1px 7px;
-  border: 1px solid transparent;
-  border-color: color-mix(in srgb, var(--warn-text) 35%, transparent);
-  border-radius: var(--radius-pill);
-  background: var(--warn-bg);
   color: var(--warn-text);
   font-weight: 700;
-  line-height: 1.4;
 }
 
-/* "Overdue since …": the same pill in red, --danger-text on --danger-bg, about 7.1:1, with a faint
-   red border to match. After .due so it wins at equal specificity. */
+/* "Overdue since …": the same in red, --danger-text, about 7.2:1 on --surface (6.5:1 on the hover
+   fill). After .due so it wins at equal specificity. */
 .overdue {
-  border-color: color-mix(in srgb, var(--danger-text) 35%, transparent);
-  background: var(--danger-bg);
   color: var(--danger-text);
 }
 
