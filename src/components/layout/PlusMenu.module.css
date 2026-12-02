@@ -6,12 +6,12 @@
     z-index: 19;
   }
 
-  /* A card above the tab bar, right-aligned with it and New: the bar's top is 88px above the bottom
+  /* A card above the tab bar, right-aligned with it and New: the bar's top is 76px above the bottom
      edge (NavTabs.module.css), plus an 8px gap. */
   .menu {
     position: fixed;
     right: calc(env(safe-area-inset-right) + 16px);
-    bottom: calc(env(safe-area-inset-bottom) + 96px);
+    bottom: calc(env(safe-area-inset-bottom) + 84px);
     z-index: 21;
     display: flex;
     flex-direction: column;
