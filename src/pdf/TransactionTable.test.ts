@@ -8,6 +8,7 @@ import { palette, styles } from './styles';
 import { billAmounts } from '../lib/bill';
 import { getItemShares, getItemTotal } from '../lib/calculations';
 import { sumMoney } from '../lib/money';
+import { equalExampleA } from '../lib/billExamples';
 import type { BillLine, BreakdownGroup, BreakdownRow, PurchaseItem } from '../types';
 
 /* ------------------------------- fixtures -------------------------------- */
@@ -111,6 +112,31 @@ describe('TransactionTable (T-PDF)', () => {
     const sub = cells.filter((c) => kind(c, styles.lineCell) || kind(c, styles.lineCellNum));
     expect(sub.length).toBeGreaterThan(0);
     for (const cell of sub) expect(cell.style.color).toBe(palette.text2);
+  });
+
+  it('prints an Equal Split item with adjustments as Subtotal, PWD and Service charge (AC-ES6.4)', () => {
+    const item = equalExampleA();
+    const members = Object.keys(item.amounts);
+    const row = rowOf(item);
+    const group: BreakdownGroup = {
+      key: 'g1',
+      date: '2026-12-02',
+      payorMode: 'single',
+      payors: [{ member: 'Ben', amount: row.total }],
+      rows: [row],
+      totals: row.shares,
+      grandTotal: row.total,
+    };
+    const columns = computeColumnWidths(members.length, 515.28);
+    const cells = textCells(TransactionTable({ group, members, columns, first: true }));
+    const texts = cells.map((c) => c.text);
+    expect(texts).toEqual(expect.arrayContaining(['Subtotal', 'PWD', 'Service charge']));
+    // The minus sits inside Ana's column, and the price line shows each owner's part of it.
+    expect(texts).toContain('−300.00');
+    expect(texts).toContain('3,000.00');
+    expect(texts).toContain('500.00');
+    expect(texts.indexOf('Subtotal')).toBeLessThan(texts.indexOf('PWD'));
+    expect(texts.indexOf('PWD')).toBeLessThan(texts.indexOf('Service charge'));
   });
 
   describe('page breaks', () => {

@@ -1,6 +1,6 @@
 import { allocateProportionally, EPSILON, roundMoney, splitEvenly, sumMoney } from './money.js';
 import { compareNames } from './format.js';
-import { billLineParts, billMatches } from './bill.js';
+import { billLineParts, billMatches, equalSplitOf } from './bill.js';
 import type {
   BillLine,
   BreakdownGroup,
@@ -107,6 +107,14 @@ function purgeMemberFromBill(
   return { id: item.id, mode: 'custom', name: item.name, amounts };
 }
 
+/** An Equal Split item left with no discount or charge goes back to the plain shape (BR-ES30). */
+function plainIfNoAdjustments(item: CustomAmountItem): PurchaseItem {
+  const equal = equalSplitOf(item);
+  return equal && equal.adjustments.length === 0
+    ? { id: item.id, mode: 'equal', name: item.name, totalPrice: equal.price, owners: equal.owners }
+    : item;
+}
+
 /** Drop a member out of an item, keeping the remaining members' shares unchanged. */
 export function purgeMemberFromItem(item: PurchaseItem, member: string): PurchaseItem | null {
   if (item.mode === 'custom') {
@@ -114,7 +122,10 @@ export function purgeMemberFromItem(item: PurchaseItem, member: string): Purchas
     const amounts = { ...item.amounts };
     delete amounts[member];
     if (Object.keys(amounts).length === 0) return null;
-    if (item.bill) return purgeMemberFromBill({ ...item, bill: item.bill }, member, amounts);
+    if (item.bill) {
+      const out = purgeMemberFromBill({ ...item, bill: item.bill }, member, amounts);
+      return out && plainIfNoAdjustments(out);
+    }
     if (!item.lines) return { ...item, amounts };
     const lines = item.lines.filter((l) => l.member !== member);
     // With no named line left it isn't itemized any more, so it goes back to

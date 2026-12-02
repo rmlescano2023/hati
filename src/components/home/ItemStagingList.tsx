@@ -1,7 +1,7 @@
 import { Button } from '../shared/Button';
 import { PencilIcon } from '../shared/icons';
 import { getItemShares, getItemTotal } from '../../lib/calculations';
-import { receiptPillText, receiptRows } from '../../lib/bill';
+import { equalSplitOf, receiptPillText, receiptRows } from '../../lib/bill';
 import { compareNames, formatLongDate, formatMoney, pluralize } from '../../lib/format';
 import { sumMoney } from '../../lib/money';
 import type { StagedItem } from '../../lib/staging';
@@ -38,6 +38,9 @@ export function ItemStagingList({ items, editingId, onEdit, onRemove }: Props) {
             const shares = getItemShares(item);
             const owners = Object.keys(shares).sort(compareNames);
             const rows = receiptRows(item);
+            const equal = equalSplitOf(item);
+            // An Equal Split item's first row is its price, which the Price column already shows.
+            const firstRow = equal ? 1 : 0;
             return (
               <div
                 className={`${styles.row} ${item.id === editingId ? styles.editing : ''}`}
@@ -56,25 +59,31 @@ export function ItemStagingList({ items, editingId, onEdit, onRemove }: Props) {
                 </div>
                 <span className={styles.num}>{formatMoney(getItemTotal(item))}</span>
                 <div className={styles.pills}>
-                  {/* An itemized item shows its receipt, one pill per row (what each
-                      person ordered, and any shared order, discount or charge), and
-                      any other item shows one pill per member. */}
-                  {rows
-                    ? rows.map((row, i) => (
-                        <span
-                          className={`${styles.pill} ${styles.linePill}`}
-                          key={`${item.id}:${i}`}
-                        >
-                          {receiptPillText(row, owners.length)}
-                        </span>
-                      ))
-                    : owners.map((owner) => (
-                        <span className={styles.pill} key={owner}>
-                          {item.mode === 'custom'
-                            ? `${owner}: ${formatMoney(shares[owner])}`
-                            : owner}
-                        </span>
-                      ))}
+                  {/* An Equal Split item shows who is in it, and then one pill per discount and
+                      charge, so its price isn't drawn twice. An itemized Custom item shows its
+                      receipt, one pill per row (what each person ordered, and any shared order,
+                      discount or charge), and any other Custom item one pill per member. */}
+                  {equal &&
+                    owners.map((owner) => (
+                      <span className={styles.pill} key={owner}>
+                        {owner}
+                      </span>
+                    ))}
+                  {rows?.slice(firstRow).map((row, i) => (
+                    <span
+                      className={`${styles.pill} ${styles.linePill}`}
+                      key={`${item.id}:${firstRow + i}`}
+                    >
+                      {receiptPillText(row, owners.length)}
+                    </span>
+                  ))}
+                  {!equal &&
+                    !rows &&
+                    owners.map((owner) => (
+                      <span className={styles.pill} key={owner}>
+                        {`${owner}: ${formatMoney(shares[owner])}`}
+                      </span>
+                    ))}
                 </div>
                 <span className={styles.actions}>
                   <Button
