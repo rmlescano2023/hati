@@ -37,6 +37,7 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
+import { releaseBy } from './lib/historyNav';
 import {
   entryFor,
   parsePath,
@@ -57,8 +58,8 @@ import styles from './App.module.css';
  * A guide's practice screen, in place of the real one (BR-TG18). `back` is where it ends
  * (BR-TG20); `via` is how it started, so focus can go back to "?" (AC-TG4.1).
  */
-type Screen =
-  RealScreen | { kind: 'practice'; guide: Guide; back: RealScreen; via: 'help' | 'menu' };
+type PracticeScreen = { kind: 'practice'; guide: Guide; back: RealScreen; via: 'help' | 'menu' };
+type Screen = RealScreen | PracticeScreen;
 
 /** The three screens that sit under a top-level tab and keep the tab bar. */
 const TOP_LEVEL = new Set<Screen['kind']>(['home', 'collection', 'history']);
@@ -170,6 +171,46 @@ export default function App() {
   // Read by callbacks that outlive a render, so they see the screen as it is now.
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  /**
+   * The history entry a running tour or guide holds, and the path of the entry under it. The
+   * tutorial's start is one Back step, which ends it (BR-BH21).
+   */
+  const owned = useRef<{ owner: 'tour' | 'guide'; idx: number; below: string } | null>(null);
+  /** The idx a traversal this app started is heading to, and the screen to record once it lands. */
+  const expecting = useRef<{ idx: number; then: RealScreen | null } | null>(null);
+  /**
+   * Gives a starting tutorial its entry: a new one, or, when another tutorial is running, the one
+   * that has. `at` is the screen the entry carries, which is never a practice screen.
+   */
+  const startTutorialEntry = (owner: 'tour' | 'guide', at: RealScreen) => {
+    const o = owned.current;
+    if (o) {
+      owned.current = { ...o, owner };
+      writeEntry(at, o.idx, 'replace', owner);
+      return;
+    }
+    owned.current = {
+      owner,
+      idx: cur.current + 1,
+      below: screenToPath(realOf(screenRef.current)),
+    };
+    top.current = cur.current += 1;
+    writeEntry(at, cur.current, 'push', owner);
+  };
+  /**
+   * Uses up the tutorial's entry once it has ended at `end`: going back when it ended where it
+   * started, so a later Back goes to the screen before, and otherwise making it the end screen,
+   * so Back from there goes to where the tutorial started (AC-BH10.2, AC-BH10.5, AC-BH10.6).
+   */
+  const releaseTutorial = (end: RealScreen) => {
+    const o = owned.current;
+    owned.current = null;
+    if (!o) return;
+    if (releaseBy(o.below, end) === 'back') {
+      expecting.current = { idx: o.idx - 1, then: null };
+      window.history.back();
+    } else writeEntry(end, o.idx, 'replace');
+  };
   /** Remounts Collection when a join lands while it is already up, the one same-screen arrival. */
   const [collectionMount, setCollectionMount] = useState(0);
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
@@ -406,6 +447,7 @@ export default function App() {
   const previewTour = () => {
     previewing.current = true;
     setTourKey((k) => k + 1);
+    startTutorialEntry('tour', { kind: 'home' });
     setScreen({ kind: 'home' });
     setPhase('running');
   };
@@ -488,6 +530,9 @@ export default function App() {
     if (mark) markGuideSeen(tutorial);
     window.scrollTo(0, 0);
     setGuideKey((k) => k + 1);
+    // A guide started from the tour starts on Home, because ending the tour has just put the app
+    // there; otherwise it starts on the screen on view.
+    startTutorialEntry('guide', phase === 'running' ? { kind: 'home' } : realOf(screen));
     // Restarting during a guide keeps the first origin (BR-TG26), and may switch guides.
     setScreen((s) =>
       s.kind === 'practice'
@@ -496,15 +541,34 @@ export default function App() {
     );
   };
 
-  /** Skip, Escape and Done return to the origin; Back to Home goes Home (BR-TG20, BR-TG21). */
-  const endGuide = (to: 'origin' | 'home') => {
-    if (screen.kind !== 'practice') return;
-    const { back, via } = screen;
-    // The origin's session may have been deleted on another device meanwhile (BR-TG20).
+  /**
+   * Where a guide ends: its origin for Skip, Escape and Done, Home for Back to Home, and Home too
+   * when the origin's session was deleted on another device meanwhile (BR-TG20).
+   */
+  const guideEnd = (practice: PracticeScreen, to: 'origin' | 'home') => {
+    const { back } = practice;
     const gone = back.kind === 'session' && !sessions.some((s) => s.id === back.sessionId);
+    const end: RealScreen = to === 'home' || gone ? { kind: 'home' } : back;
+    return { end, gone };
+  };
+
+  /**
+   * Skip, Escape and Done return to the origin; Back to Home goes Home (BR-TG20, BR-TG21). It
+   * returns the screen it ended on, or null when no guide was running.
+   */
+  const endGuide = (to: 'origin' | 'home'): RealScreen | null => {
+    if (screen.kind !== 'practice') return null;
+    const { via } = screen;
+    const { end, gone } = guideEnd(screen, to);
     window.scrollTo(0, 0);
-    setScreen(to === 'home' || gone ? { kind: 'home' } : back);
+    setScreen(end);
     focusHelp.current = to === 'origin' && !gone && via === 'help';
+    return end;
+  };
+
+  const endGuideAndRelease = (to: 'origin' | 'home') => {
+    const end = endGuide(to);
+    if (end) releaseTutorial(end);
   };
 
   // After returning through "?", focus goes back to it (AC-TG4.1). The workspace has
@@ -759,6 +823,7 @@ export default function App() {
             // The tour's first step is on Home, and the welcome can open on Collection after a
             // join (BR-G2), so the tour starts from Home.
             window.scrollTo(0, 0);
+            startTutorialEntry('tour', { kind: 'home' });
             setScreen({ kind: 'home' });
             setPhase('running');
           }}
@@ -773,7 +838,10 @@ export default function App() {
         run={phase === 'running'}
         screen={tourScreen}
         onNavigate={tourNavigate}
-        onDone={endTour}
+        onDone={(completed) => {
+          endTour(completed);
+          releaseTutorial({ kind: 'home' });
+        }}
       />
       <OnboardingDialog
         open={phase === 'done'}
@@ -1013,9 +1081,9 @@ export default function App() {
       )}
       {screen.kind === 'practice' &&
         (screen.guide === 'expenses' ? (
-          <PracticeExpenses key={`guide-${guideKey}`} onEnd={endGuide} />
+          <PracticeExpenses key={`guide-${guideKey}`} onEnd={endGuideAndRelease} />
         ) : (
-          <PracticeCollection key={`guide-${guideKey}`} onEnd={endGuide} />
+          <PracticeCollection key={`guide-${guideKey}`} onEnd={endGuideAndRelease} />
         ))}
       <p role="status" className="visually-hidden">
         {announcement}
