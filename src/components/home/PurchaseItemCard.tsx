@@ -61,11 +61,9 @@ import { todayIso } from '../../lib/format';
 import { createId } from '../../lib/id';
 import {
   SLOW_SAVE_MS,
-  firstMissing,
   initialSaveMessage,
   saveMessageReducer,
   saveMessageView,
-  type MissingFlags,
   type SaveMessageTone,
 } from '../../lib/saveMessage';
 import type { ItemMode, PayorMode, PurchaseItem } from '../../types';
@@ -545,8 +543,6 @@ export function PurchaseItemCard({
     paidBy.write(keptPaidBy(pick.payorMode, pick.singlePayor));
   }, [paidBy, savedEdit, editing, payorMode, singlePayor]);
 
-  const missing: MissingFlags = { items: staged.length === 0 };
-
   // Timed by an effect, so a newer click, an outcome or leaving the tab
   // cancels it through the cleanup, and a stale timer can't fire at all.
   useEffect(() => {
@@ -563,22 +559,7 @@ export function PurchaseItemCard({
     if (!bannerShown) dispatch({ type: 'bannerCleared' });
   }, [bannerShown]);
 
-  // The view already hides a validation message once what it names is
-  // supplied. Forgetting it too stops it coming back if that is removed
-  // again before the next click.
-  const validationSupplied = message.validation !== null && !missing[message.validation];
-  useEffect(() => {
-    if (validationSupplied) dispatch({ type: 'clearValidation' });
-  }, [validationSupplied]);
-
   const save = () => {
-    // The button is disabled only during an edit, of a staged or a saved item,
-    // so a click with nothing staged says what, rather than the button just not
-    // responding.
-    if (firstMissing(missing)) {
-      dispatch({ type: 'invalid', missing });
-      return;
-    }
     const thisSave = (latestSave.current += 1);
     // First, because a save that can't start settles at once.
     dispatch({ type: 'start', save: thisSave });
@@ -597,7 +578,7 @@ export function PurchaseItemCard({
     resetItemDraft('equal');
   };
 
-  const shown = saveMessageView(message, missing);
+  const shown = saveMessageView(message);
 
   return (
     <Card label="Purchase Details" className={styles.card}>
@@ -607,10 +588,7 @@ export function PurchaseItemCard({
           date={date}
           onDateChange={setDate}
           payorMode={payorMode}
-          onPayorModeChange={(mode) => {
-            setPayorMode(mode);
-            dispatch({ type: 'clearValidation' });
-          }}
+          onPayorModeChange={setPayorMode}
           singlePayor={singlePayor}
           onSinglePayorChange={setSinglePayor}
           contributions={contributions}
@@ -654,7 +632,6 @@ export function PurchaseItemCard({
                   ? { ...keep, ...customDraftFromEqual(num(d.price), picked, d.bill) }
                   : { ...keep, ...equalDraftFromCustom(picked, d.lines, d.bill) };
               });
-              dispatch({ type: 'clearValidation' });
             }}
             options={[
               { value: 'equal', label: 'Equal Split' },
@@ -723,7 +700,7 @@ export function PurchaseItemCard({
         <Button
           variant="primary"
           onClick={save}
-          disabled={editing !== null || savedEdit !== null}
+          disabled={staged.length === 0 || editing !== null || savedEdit !== null}
           data-tour="save-to-breakdown"
         >
           Save to Breakdown →

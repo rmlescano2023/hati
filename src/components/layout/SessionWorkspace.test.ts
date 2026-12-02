@@ -5,6 +5,7 @@ import { EDIT_ITEM_MESSAGE, SessionWorkspace } from './SessionWorkspace';
 import { PracticeSessionsProvider } from '../../context/SessionsStoreContext';
 import { PracticeProfileProvider } from '../../context/ProfileContext';
 import type { SessionTabId } from './SessionTabs';
+import type { StagedItem } from '../../lib/staging';
 import type { Session } from '../../types';
 
 describe('the "Edit item" prompt (bill-ux-polish-2 item 6)', () => {
@@ -195,5 +196,62 @@ describe('the empty state in Group Members', () => {
     const markup = render({ ...empty, members: ['Ana'] }, noop);
     expect(markup).not.toContain('No members yet.');
     expect(markup).toContain('aria-label="Remove Ana"');
+  });
+});
+
+describe('Save to Breakdown while nothing is staged', () => {
+  const session: Session = {
+    id: 'practice_save',
+    status: 'draft',
+    createdAt: '2026-11-16T12:00:00.000Z',
+    closedAt: null,
+    members: ['Ana', 'Ben'],
+    records: [],
+    name: null,
+    activityAt: null,
+    me: null,
+    finishedWithCollection: false,
+    payments: [],
+  };
+  const taxi: StagedItem = {
+    item: { id: 'taxi', mode: 'equal', name: 'Taxi', totalPrice: 100, owners: ['Ana', 'Ben'] },
+    date: '2026-11-16',
+    payorMode: 'single',
+    payors: [{ member: 'Ana', amount: 100 }],
+  };
+  const noop = () => {};
+
+  const render = (initialStaged: StagedItem[]) =>
+    renderToStaticMarkup(
+      createElement(PracticeSessionsProvider, {
+        seed: [session],
+        children: createElement(PracticeProfileProvider, {
+          children: createElement(SessionWorkspace, {
+            sessionId: session.id,
+            paidByPicks: new Map(),
+            tab: 'expenses',
+            onTabChange: noop,
+            onBack: noop,
+            onClosed: noop,
+            practice: { initialStaged },
+          }),
+        }),
+      }),
+    );
+
+  /** The Save to Breakdown button's opening tag. */
+  const saveButton = (markup: string) =>
+    markup.match(/<button[^>]*data-tour="save-to-breakdown"[^>]*>/)?.[0] ?? '';
+
+  it('is disabled with an empty list, and says nothing about a missing item', () => {
+    const markup = render([]);
+    expect(saveButton(markup)).toContain('disabled=""');
+    expect(markup).not.toContain('Add an item first.');
+  });
+
+  it('is enabled as soon as an item is staged', () => {
+    const button = saveButton(render([taxi]));
+    expect(button).toContain('data-tour="save-to-breakdown"');
+    expect(button).not.toContain('disabled');
   });
 });
