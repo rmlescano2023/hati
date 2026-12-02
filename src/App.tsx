@@ -842,7 +842,8 @@ export default function App() {
         break;
       }
       case 'skip':
-        cur.current = decision.landed;
+        // `cur` stays on the entry whose screen is on view while skipping, so a skip that ends in
+        // an undo or a prompt measures its way back from the right entry.
         top.current = Math.max(top.current, decision.landed);
         window.history.go(decision.step);
         break;
