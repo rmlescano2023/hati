@@ -844,6 +844,7 @@ export default function App() {
         <CollectionPage
           key={screen.openSessionId ?? ''}
           openSessionId={screen.openSessionId}
+          onOpenChange={(id) => setScreen({ ...screen, openSessionId: id ?? undefined })}
           // Never over the tour, What's new or another dialog (BR-W10, E-S11).
           canAsk={
             phase === 'off' &&

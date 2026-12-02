@@ -10,12 +10,23 @@ import type { Session } from '../types';
 const noop = () => {};
 const K1 = collectionScenes(new Date(2026, 10, 17, 9, 0)).K1;
 
-const render = (sessions: Session[], onHelp?: () => void, onJoin?: () => void) =>
+const render = (
+  sessions: Session[],
+  onHelp?: () => void,
+  onJoin?: () => void,
+  openSessionId?: string,
+) =>
   renderToStaticMarkup(
     createElement(PracticeSessionsProvider, {
       seed: sessions,
       children: createElement(PracticeProfileProvider, {
-        children: createElement(CollectionPage, { canAsk: false, onHelp, onJoin }),
+        children: createElement(CollectionPage, {
+          canAsk: false,
+          onHelp,
+          onJoin,
+          openSessionId,
+          onOpenChange: noop,
+        }),
       }),
     }),
   ).replace(/&#x27;/g, "'");
@@ -119,5 +130,17 @@ describe('New Collection on Collection', () => {
   it('is in no other state, and in no practice screen, which passes no onJoin', () => {
     expect(render(K1.sessions, noop, noop)).not.toContain('New Collection');
     expect(render(K1.sessions, noop)).not.toContain('New Collection');
+  });
+});
+
+describe('the open card is controlled by the page`s parent', () => {
+  it('opens no card unless one is given', () => {
+    expect(count(render(K1.sessions, noop), 'aria-expanded="true"')).toBe(0);
+  });
+
+  it('opens exactly the card it is given, and no other', () => {
+    const k2 = collectionScenes(new Date(2026, 10, 17, 9, 0)).K2;
+    const markup = render(k2.sessions, noop, undefined, k2.openSessionId);
+    expect(count(markup, 'aria-expanded="true"')).toBe(1);
   });
 });

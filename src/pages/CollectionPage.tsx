@@ -26,8 +26,13 @@ import homeStyles from './HomePage.module.css';
 import styles from './CollectionPage.module.css';
 
 type Props = {
-  /** The session just finished, landed on open (AC-4.9). */
+  /**
+   * The open card, held by the parent so that it is part of the address and of Back and Forward.
+   * It is the session just finished when landed on from Finish (AC-4.9).
+   */
   openSessionId?: string;
+  /** Opening or closing a card: by a tap, by the page's own auto-open, or to drop a card that isn't here. */
+  onOpenChange: (id: string | null, how: 'tap' | 'auto' | 'fix') => void;
   /** Whether a one-time question may open: not over the tour, What's new or another dialog. */
   canAsk: boolean;
   /** Dev-only: ask "Already settled?" even if it was answered, and store no answer. */
@@ -70,6 +75,7 @@ type Props = {
  */
 export function CollectionPage({
   openSessionId,
+  onOpenChange,
   canAsk,
   previewSettled = false,
   onHelp,
@@ -92,7 +98,7 @@ export function CollectionPage({
 
   // One card at a time: opening one closes the other, so the page never grows
   // into several long bodies on a phone (owner, round 2).
-  const [openId, setOpenId] = useState<string | null>(openSessionId ?? null);
+  const openId = openSessionId ?? null;
   const toggled = useRef(false);
   // Closing a long card above the one just opened moves the opened card up the
   // page, possibly out of view, and Safari has no scroll anchoring to correct
@@ -190,29 +196,50 @@ export function CollectionPage({
   // an arrival hands it to the detail page instead (BR-A1); no arrival means no redirect, so a way
   // back from the detail page can't bounce the reader.
   const [landingId, setLandingId] = useState<string | null>(openSessionId ?? null);
+  const [lastOpen, setLastOpen] = useState(openId);
+  if (openId !== lastOpen) {
+    setLastOpen(openId);
+    // A card the page didn't open itself is brought into view as an arrival is (BR-BH6).
+    if (openId !== null && !toggled.current) setLandingId(openId);
+  }
   useEffect(() => {
-    if (landingId === null || profile.status !== 'ready') return;
-    if (collection.settled.some((c) => c.session.id === landingId)) {
-      if (arrival !== undefined) onArriveSettled?.(landingId);
+    // The sessions must have loaded, or a card named by the address would look like one that
+    // isn't here and be dropped.
+    if (landingId === null || profile.status !== 'ready' || !sync.loaded) return;
+    const bucket = cards.get(landingId)?.bucket;
+    if (bucket === undefined || bucket === 'settled') {
+      if (bucket === 'settled' && arrival !== undefined) onArriveSettled?.(landingId);
+      // Back or Forward onto a card that has since settled, or an id that isn't a card: Collection
+      // with no card open, the address corrected without a new entry (BR-BH9, owner Q4).
+      else if (openId === landingId) onOpenChange(null, 'fix');
       setLandingId(null);
       return;
     }
     document.getElementById(`collection-${landingId}`)?.scrollIntoView({ block: 'start' });
     setLandingId(null);
-  }, [arrival, collection, landingId, onArriveSettled, profile.status]);
+  }, [
+    arrival,
+    cards,
+    landingId,
+    onArriveSettled,
+    onOpenChange,
+    openId,
+    profile.status,
+    sync.loaded,
+  ]);
 
   // Arriving opens the first card with a claim waiting, once, when the profile has placed them. A
   // claim that arrives while the page is already open changes the badge and the count, and opens
   // nothing: only an arrival does (round 3).
   const autoOpened = useRef(false);
   useEffect(() => {
-    if (autoOpened.current || profile.status !== 'ready') return;
+    if (autoOpened.current || profile.status !== 'ready' || !sync.loaded) return;
     autoOpened.current = true;
     const id = autoOpenTarget(collection, { openSessionId, autoOpen });
     if (id === null) return;
-    setOpenId(id);
+    onOpenChange(id, 'auto');
     setLandingId(id);
-  }, [autoOpen, collection, openSessionId, profile.status]);
+  }, [autoOpen, collection, onOpenChange, openSessionId, profile.status, sync.loaded]);
 
   // Confirming a Needs setup card moves it to another section, possibly far down the page, or to
   // History. Once it has moved, bring the user to it and outline it briefly, or say it moved to
@@ -376,7 +403,7 @@ export function CollectionPage({
         expanded={openId === id}
         onToggle={() => {
           toggled.current = true;
-          setOpenId((current) => (current === id ? null : id));
+          onOpenChange(openId === id ? null : id, 'tap');
         }}
         failed={(lineKey) => {
           const key = `${id}|${lineKey}`;
