@@ -1,3 +1,4 @@
+import { billAmounts } from './bill';
 import type { BillLine, CustomAmountItem } from '../types';
 
 /**
@@ -78,4 +79,61 @@ export function exampleE(): CustomAmountItem {
       { kind: 'discount', members: ['Dan', 'Eve'], name: 'Senior', amount: 250.01 },
     ],
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Equal Split with discounts and charges (docs/specs/equal-split-adjustments.md) */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * An Equal Split item as it is stored with adjustments (BR-ES6, B1): the price as one unnamed
+ * shared line over every owner, then the adjustments. `amounts` comes from `billAmounts`, never
+ * typed by hand, so a fixture can't drift from the rules.
+ */
+function equalBill(
+  id: string,
+  name: string,
+  owners: string[],
+  price: number,
+  adjustments: BillLine[],
+): CustomAmountItem {
+  const bill: BillLine[] = [
+    { kind: 'shared', members: [...owners], name: '', amount: price },
+    ...adjustments,
+  ];
+  return { id, mode: 'custom', name, amounts: billAmounts(bill, owners), bill };
+}
+
+/** Example ES-A: six owners, 3,000.00, a PWD discount for Ana and (by default) a service charge. */
+export function equalExampleA({ charge = true } = {}): CustomAmountItem {
+  return equalBill('item_es_a', 'Set meal', ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay'], 3000, [
+    { kind: 'discount', members: ['Ana'], name: 'PWD', amount: 300 },
+    ...(charge ? [{ kind: 'charge', name: 'Service charge', amount: 300 } as BillLine] : []),
+  ]);
+}
+
+/** Example ES-B: three owners, 1,000.00, a Senior discount for Cy and a charge, with odd centavos. */
+export function equalExampleB(): CustomAmountItem {
+  return equalBill('item_es_b', 'Dinner', ['Ana', 'Ben', 'Cy'], 1000, [
+    { kind: 'discount', members: ['Cy'], name: 'Senior', amount: 100 },
+    { kind: 'charge', name: 'Service charge', amount: 100 },
+  ]);
+}
+
+/** Example ES-D: two owners, 600.00, and a voucher for Ana; 300.00 takes her to 0.00. */
+export function equalExampleD(voucher = 300): CustomAmountItem {
+  return equalBill('item_es_d', 'Pasta', ['Ana', 'Ben'], 600, [
+    { kind: 'discount', members: ['Ana'], name: 'Voucher', amount: voucher },
+  ]);
+}
+
+/**
+ * An item as the old Equal Split hint made it (`billForOneDiscount` + `itemFromLines`): the price
+ * as one unnamed shared order on everyone, and one discount. Ana, Ben and Cy, 1,000.00, Senior
+ * 100.00 for Cy.
+ */
+export function oldHintItem(): CustomAmountItem {
+  return equalBill('item_old_hint', 'Lunch', ['Ana', 'Ben', 'Cy'], 1000, [
+    { kind: 'discount', members: ['Cy'], name: 'Senior', amount: 100 },
+  ]);
 }

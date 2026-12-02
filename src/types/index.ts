@@ -59,6 +59,10 @@ export type CustomAmountItem = {
    * member alphabetically and then as added, then shared orders, discounts and
    * charges, each as added. Present only when the item has at least one shared
    * order, discount or charge, and never alongside `lines` (BR-CA8, BR-CA43).
+   *
+   * An Equal Split item with a discount or a charge is stored here too: its first line is the
+   * price as one unnamed `shared` line over every owner, followed by discounts and charges only.
+   * `equalSplitOf` (src/lib/bill.ts) recognises that shape; it is the only test for it.
    */
   bill?: BillLine[];
 };
