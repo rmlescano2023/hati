@@ -6,7 +6,18 @@ import {
   EMPTY_DATA,
   SCHEMA_VERSION,
 } from './storage';
-import { exampleA, exampleB, exampleD1 } from './billExamples';
+import {
+  equalExampleA,
+  equalExampleB,
+  equalExampleD,
+  exampleA,
+  exampleB,
+  exampleD1,
+  oldHintItem,
+} from './billExamples';
+import { billAmounts, equalSplitOf } from './bill';
+import { getItemShares, getItemTotal, purgeMemberFromItem } from './calculations';
+import { billDraftFromItem, itemFromLines, linesFromItem } from './orderLines';
 import type { AppData, BillLine, CustomAmountItem, PurchaseItem, PurchaseRecord } from '../types';
 
 const record: PurchaseRecord = {
@@ -378,5 +389,65 @@ describe('parseSession and the bill of a Custom item', () => {
     const item = parsedItem(clone(reordered)) as CustomAmountItem;
     expect(item.bill).toEqual(b.bill);
     expect(item.amounts).toEqual(b.amounts);
+  });
+});
+
+describe('an Equal Split item with adjustments, as an older build sees it (BR-ES31, BR-ES32)', () => {
+  const members = ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay'];
+  const session = (item: unknown) => ({
+    id: 'session_1',
+    members,
+    records: [{ ...record, items: [item] }],
+  });
+  const parsed = (item: unknown) => parseSession(session(item))?.records[0].items[0];
+  const stored = (): [string, CustomAmountItem][] => [
+    ['ES-A', equalExampleA()],
+    ['ES-B', equalExampleB()],
+    ['ES-D', equalExampleD()],
+    ['an old-hint item', oldHintItem()],
+  ];
+
+  for (const [label, item] of stored()) {
+    it(`the server keeps ${label} as sent, still Equal-shaped (AC-ES11.3)`, () => {
+      const out = parsed(JSON.parse(JSON.stringify(item)));
+      expect(out).toEqual(item);
+      expect(equalSplitOf(out!)).not.toBeNull();
+    });
+  }
+
+  it('reads the right money from amounts (AC-ES11.2)', () => {
+    const a = equalExampleA();
+    expect(getItemTotal(a)).toBe(3000);
+    expect(getItemShares(a)).toEqual({ Ana: 250, Ben: 550, Cy: 550, Dan: 550, Eve: 550, Fay: 550 });
+  });
+
+  it('gives the item back unchanged after Custom Amounts Edit and save (AC-ES11.4)', () => {
+    for (const [, item] of stored()) {
+      const names = Object.keys(item.amounts);
+      const again = itemFromLines(
+        item.id,
+        item.name,
+        names,
+        linesFromItem(item, names),
+        billDraftFromItem(item, names),
+      );
+      expect(again).toEqual(item);
+      expect(JSON.stringify(again)).toBe(JSON.stringify(item));
+    }
+  });
+
+  it('leaves the item Equal-shaped when an older build removes a member (AC-ES11.5)', () => {
+    const out = purgeMemberFromItem(equalExampleA(), 'Ben');
+    expect(out && equalSplitOf(out)).not.toBeNull();
+  });
+
+  it('parses a bill holding only the price line, and reads it as Equal Split', () => {
+    const a = equalExampleA();
+    // The amounts must agree with the bill, or the server drops the bill (BR-CA44).
+    const bill = [a.bill![0]];
+    const baseOnly = { ...a, bill, amounts: billAmounts(bill, members) };
+    const out = parsed(baseOnly);
+    expect(out && 'bill' in out).toBe(true);
+    expect(equalSplitOf(out!)).toMatchObject({ price: 3000, adjustments: [] });
   });
 });
