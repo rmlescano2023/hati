@@ -6,7 +6,6 @@ import { PageShell } from './components/layout/PageShell';
 import { SessionWorkspace } from './components/layout/SessionWorkspace';
 import { SyncBanner } from './components/layout/SyncBanner';
 import { NewSessionDialog } from './components/sessions/NewSessionDialog';
-import type { SessionTabId } from './components/layout/SessionTabs';
 import { Button } from './components/shared/Button';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
 import { CloseIcon, PlusIcon } from './components/shared/icons';
@@ -38,6 +37,14 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
+import {
+  entryFor,
+  parsePath,
+  readEntry,
+  samePlace,
+  screenToPath,
+  type RealScreen,
+} from './lib/route';
 import { joinFlowReady, joinOffered } from './lib/joinedSessions';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
@@ -45,30 +52,6 @@ import type { PaidByPicks } from './lib/staging';
 import type { Session } from './types';
 import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
-
-/**
- * Top level is three tabs, Home, Collection and History; opening a session
- * swaps the whole shell for that session's workspace, which carries its own
- * inner tabs. Collection can be landed on with one session open, which is
- * where finishing a session goes.
- */
-type RealScreen =
-  | { kind: 'home' }
-  | {
-      kind: 'collection';
-      openSessionId?: string;
-      previewSettled?: boolean;
-      /** How it was reached for `openSessionId`; only an arrival may redirect a settled card (BR-A2). */
-      arrival?: 'finish' | 'join' | 'open';
-    }
-  | { kind: 'history' }
-  | {
-      kind: 'historyDetail';
-      sessionId: string;
-      back: 'history' | 'collection';
-      notice?: 'nothingToDo';
-    }
-  | { kind: 'session'; sessionId: string; tab: SessionTabId };
 
 /**
  * A guide's practice screen, in place of the real one (BR-TG18). `back` is where it ends
@@ -88,6 +71,49 @@ const PLUS_ID = 'new-session-plus';
 const NAV_JOIN_ID = 'nav-join';
 const COLLECTION_JOIN_ID = 'collection-join';
 type JoinOpener = typeof PLUS_ID | typeof NAV_JOIN_ID | typeof COLLECTION_JOIN_ID;
+
+/** The real screen on view: the practice screen stands in for the one it will end on (BR-TG20). */
+const realOf = (screen: Screen): RealScreen => (screen.kind === 'practice' ? screen.back : screen);
+
+/**
+ * Records a screen in the browser's history, as a new Back step or in place of the current entry.
+ * A push or a replace carries no query and no `#` (AC-BH5.1).
+ */
+function writeEntry(
+  screen: RealScreen,
+  idx: number,
+  mode: 'push' | 'replace',
+  owner?: 'tour' | 'guide',
+) {
+  const state = entryFor(screen, idx, owner);
+  const path = screenToPath(screen);
+  if (mode === 'push') window.history.pushState(state, '', path);
+  else window.history.replaceState(state, '', path);
+}
+
+/**
+ * The screen this load opens on, and the history index it sits at. It runs once signed in,
+ * because `App` mounts under `<SignedIn>`, and stamps the entry so Back and Forward can tell
+ * Hati's entries from anything else.
+ */
+function startEntry(): { screen: RealScreen; idx: number } {
+  // Back lands at the top of the screen; restoring the scroll is later work (OA-Q7).
+  window.history.scrollRestoration = 'manual';
+  const entry = readEntry(window.history.state);
+  const path = window.location.pathname;
+  // A reload keeps what the path can't (History detail's back), but only for the same address.
+  const screen = (entry && screenToPath(entry.screen) === path ? entry.screen : null) ??
+    parsePath(path) ?? { kind: 'home' };
+  const idx = entry?.idx ?? 0;
+  // Stamps this entry, writes the canonical path, keeps any query and drops Clerk's leftover hash
+  // (BR-BH20). An entry's `owner` is dropped: a reload ends any tutorial.
+  window.history.replaceState(
+    entryFor(screen, idx),
+    '',
+    screenToPath(screen) + window.location.search,
+  );
+  return { screen, idx };
+}
 
 export default function App() {
   const { sessions, createSession, deleteSession, recordOpen, sync } = useSessionsStore();
@@ -136,7 +162,16 @@ export default function App() {
     },
     [inviteUrlFor],
   );
-  const [screen, setScreen] = useState<Screen>({ kind: 'home' });
+  const [start] = useState(startEntry);
+  const [screen, setScreen] = useState<Screen>(start.screen);
+  /** The index of the entry on view, and the highest this tab has written or seen. */
+  const cur = useRef(start.idx);
+  const top = useRef(start.idx);
+  // Read by callbacks that outlive a render, so they see the screen as it is now.
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  /** Remounts Collection when a join lands while it is already up, the one same-screen arrival. */
+  const [collectionMount, setCollectionMount] = useState(0);
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
   const [join, setJoin] = useState<{
     raw: string;
@@ -212,6 +247,19 @@ export default function App() {
    * itself, then the sign-off. Only 'running' puts the tour on screen.
    */
   const [phase, setPhase] = useState<'off' | 'intro' | 'running' | 'done'>('off');
+  /**
+   * Shows `next` and records it in the browser's history: a new Back step, or in place of the
+   * current entry. Nothing the first-run tour does touches the address (BR-BH22).
+   */
+  const navigate = (next: RealScreen, mode: 'push' | 'replace') => {
+    setScreen(next);
+    if (phase === 'running') return;
+    // The state already on screen adds no Back step (BR-BH2).
+    const push = mode === 'push' && !samePlace(next, realOf(screenRef.current));
+    screenRef.current = next;
+    if (push) top.current = cur.current += 1;
+    writeEntry(next, cur.current, push ? 'push' : 'replace');
+  };
 
   /**
    * Dev-only: the seen version a "Preview What's new" choice previews as, or null when no preview
@@ -320,7 +368,10 @@ export default function App() {
     // The landing visit is the join flow's too, so the Collection guide's offer can't open on it
     // (BR-G3). Landing from Home starts a new visit; landing on Collection again doesn't.
     setPromptedVisit(screen.kind === 'collection' ? visit.n : visit.n + 1);
-    setScreen({ kind: 'collection', openSessionId: to.openSessionId, arrival: to.arrival });
+    navigate({ kind: 'collection', openSessionId: to.openSessionId, arrival: to.arrival }, 'push');
+    // A join that lands while Collection is already up is the one same-screen arrival, so the
+    // page starts again to land on the new card. Every other move keeps it mounted.
+    setCollectionMount((m) => m + 1);
     if (to.announce) setAnnouncement(to.announce);
   };
 
@@ -360,7 +411,7 @@ export default function App() {
   };
 
   const openSession = (sessionId: string) =>
-    setScreen({ kind: 'session', sessionId, tab: 'expenses' });
+    navigate({ kind: 'session', sessionId, tab: 'expenses' }, 'push');
   // A card picked on Home is the one deliberate open (section 4 of the
   // requirements). The tour's own navigation never records one (BR-14).
   const openFromHome = (sessionId: string) => {
@@ -375,8 +426,11 @@ export default function App() {
       name,
       phase === 'running'
         ? undefined
-        : () =>
-            setScreen((s) => (s.kind === 'session' && s.sessionId === id ? { kind: 'home' } : s)),
+        : () => {
+            const shown = screenRef.current;
+            if (shown.kind === 'session' && shown.sessionId === id)
+              navigate({ kind: 'home' }, 'replace');
+          },
     );
     if (phase === 'running' && tourSession.current === null) tourSession.current = id;
     openSession(id);
@@ -566,7 +620,7 @@ export default function App() {
     <>
       <NavTabs
         active={screen.kind as TabId}
-        onChange={(tab) => setScreen({ kind: tab })}
+        onChange={(tab) => navigate({ kind: tab }, 'push')}
         counts={{ collection: waitingCount }}
         actions={
           <>
@@ -835,16 +889,25 @@ export default function App() {
           }
           onAskAlreadySettled={
             import.meta.env.DEV
-              ? () => setScreen({ kind: 'collection', previewSettled: true })
+              ? () => navigate({ kind: 'collection', previewSettled: true }, 'push')
               : undefined
           }
         />
       )}
       {screen.kind === 'collection' && (
         <CollectionPage
-          key={screen.openSessionId ?? ''}
+          // Not the open card: opening and closing cards must keep the page mounted, so a refused
+          // payment form and the page's own state survive (AC-BH4.4).
+          key={`collection-${collectionMount}`}
           openSessionId={screen.openSessionId}
-          onOpenChange={(id) => setScreen({ ...screen, openSessionId: id ?? undefined })}
+          onOpenChange={(id, how) => {
+            const shown = screenRef.current;
+            if (shown.kind !== 'collection') return;
+            navigate(
+              { ...shown, openSessionId: id ?? undefined, arrival: undefined },
+              how === 'tap' ? 'push' : 'replace',
+            );
+          }}
           // Never over the tour, What's new or another dialog (BR-W10, E-S11).
           canAsk={
             phase === 'off' &&
@@ -859,23 +922,26 @@ export default function App() {
           onHelp={phase === 'running' ? undefined : () => startTutorial('collection', 'help')}
           onJoin={joinAvailable ? () => openJoin(COLLECTION_JOIN_ID) : undefined}
           onOfferClear={setCollectionClear}
-          autoOpen={phase !== 'running'}
+          autoOpen={phase !== 'running' && !screen.restored}
           arrival={screen.arrival}
           onViewDetails={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'collection' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'collection' }, 'push')
           }
           onOpenInHistory={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'history' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'history' }, 'push')
           }
           // An arrival on a card that is already in History goes to its detail page, with a notice
           // unless the reader asked to open it (AC-H9.1 to AC-H9.5).
           onArriveSettled={(sessionId) =>
-            setScreen({
-              kind: 'historyDetail',
-              sessionId,
-              back: 'history',
-              notice: screen.arrival === 'open' ? undefined : 'nothingToDo',
-            })
+            navigate(
+              {
+                kind: 'historyDetail',
+                sessionId,
+                back: 'history',
+                notice: screen.arrival === 'open' ? undefined : 'nothingToDo',
+              },
+              'replace',
+            )
           }
           inviteUrlFor={inviteUrlFor}
         />
@@ -883,7 +949,7 @@ export default function App() {
       {screen.kind === 'history' && (
         <HistoryPage
           onOpenSession={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'history' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'history' }, 'push')
           }
         />
       )}
@@ -894,21 +960,25 @@ export default function App() {
           notice={screen.notice}
           // Back to a card keeps it open, and sets no arrival, so it can't bounce (AC-H4.3).
           onBack={() =>
-            setScreen(
+            navigate(
               screen.back === 'collection'
                 ? { kind: 'collection', openSessionId: screen.sessionId }
                 : { kind: 'history' },
+              'push',
             )
           }
           onOpenInCollection={(sessionId) =>
-            setScreen({ kind: 'collection', openSessionId: sessionId })
+            navigate({ kind: 'collection', openSessionId: sessionId }, 'push')
           }
           onDeleted={() =>
-            setScreen(screen.back === 'collection' ? { kind: 'collection' } : { kind: 'history' })
+            navigate(
+              screen.back === 'collection' ? { kind: 'collection' } : { kind: 'history' },
+              'push',
+            )
           }
           inviteUrlFor={inviteUrlFor}
           onLeft={(title) => {
-            setScreen({ kind: 'history' });
+            navigate({ kind: 'history' }, 'push');
             setAnnouncement(`Stopped tracking ${title}.`);
           }}
         />
@@ -918,11 +988,11 @@ export default function App() {
           sessionId={screen.sessionId}
           paidByPicks={paidByPicks}
           tab={screen.tab}
-          onTabChange={(tab) => setScreen({ ...screen, tab })}
+          onTabChange={(tab) => navigate({ ...screen, tab }, 'push')}
           onBack={() => {
             // The session just used is now first on Home, so land where it is (AC-9.4).
             window.scrollTo(0, 0);
-            setScreen({ kind: 'home' });
+            navigate({ kind: 'home' }, 'push');
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
@@ -931,7 +1001,10 @@ export default function App() {
             const finished = sessions.find((s) => s.id === screen.sessionId);
             if (finished) startFinishSoa(finished, closeSaved, dueDate);
             window.scrollTo(0, 0);
-            setScreen({ kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' });
+            navigate(
+              { kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' },
+              'replace',
+            );
           }}
           onHelp={phase === 'running' ? undefined : () => startTutorial('expenses', 'help')}
           onUnsavedChange={reportUnsaved}
