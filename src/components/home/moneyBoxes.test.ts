@@ -1,6 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { ClearableInput } from '../shared/ClearableInput';
+import { BillSectionRows } from './BillSectionRows';
 import { CustomAmountFields } from './CustomAmountFields';
 import {
   ItemModeFields,
@@ -18,11 +19,17 @@ type Box = ReactElement<{
   onChange: (e: { target: { value: string } }) => void;
 }>;
 
-/** Every number box in a rendered tree, in screen order. Components are not expanded. */
+/**
+ * Every number box in a rendered tree, in screen order. Components are not expanded, except
+ * BillSectionRows, which holds the receipt rows and has no hooks.
+ */
 function numberBoxes(node: ReactNode): Box[] {
   if (Array.isArray(node)) return node.flatMap(numberBoxes);
   if (!isValidElement(node)) return [];
   const el = node as ReactElement<{ type?: string; children?: ReactNode }>;
+  if (el.type === BillSectionRows) {
+    return numberBoxes(BillSectionRows(el.props as Parameters<typeof BillSectionRows>[0]));
+  }
   const own = el.type === ClearableInput && el.props.type === 'number' ? [el as Box] : [];
   return [...own, ...numberBoxes(el.props.children)];
 }
