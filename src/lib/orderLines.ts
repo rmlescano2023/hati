@@ -1,10 +1,10 @@
 import { distributeRemainder, getItemShares } from './calculations.js';
-import { billAmounts, billMembers } from './bill.js';
+import { billAmounts, billMembers, equalSplitOf } from './bill.js';
 import { compareNames, formatSignedMoney } from './format.js';
 import { createId } from './id.js';
 import { parsePositiveAmount, sumMoney } from './money.js';
 import { SESSION_NAME_MAX, normaliseSessionName } from './sessionName.js';
-import type { BillLine, CustomAmountItem } from '../types';
+import type { BillLine, CustomAmountItem, PurchaseItem } from '../types';
 
 /** The longest an order name can be: the session-name rule (BR-CO6). */
 export const ORDER_NAME_MAX = SESSION_NAME_MAX;
@@ -426,10 +426,14 @@ function chargeHintFor(rows: ChargeRowDraft[], nobodyInItem: boolean): string | 
 }
 
 /** The first member, alphabetically, whose share would fall below ₱0.00 (BR-CA6, BR-CA11). */
-function floorHintFor(shares: Record<string, number>): string | null {
-  const below = Object.keys(shares)
+function firstBelowZero(shares: Record<string, number>): string | undefined {
+  return Object.keys(shares)
     .filter((m) => Math.round(shares[m] * 100) < 0)
     .sort(compareNames)[0];
+}
+
+function floorHintFor(shares: Record<string, number>): string | null {
+  const below = firstBelowZero(shares);
   return below === undefined
     ? null
     : `${below}'s share would be ${formatSignedMoney(shares[below])}. Lower the discount or add ${below}'s order.`;
@@ -507,4 +511,151 @@ export function billDraftFromItem(item: CustomAmountItem, members: string[]): Bi
     }
   }
   return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Equal Split with discounts and charges                                      */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The bill an Equal Split form stands for (BR-ES6, BR-ES29): the price as one unnamed shared line
+ * over the owners sorted with compareNames, when there is a price and an owner, then every priced
+ * discount with at least one holder, then every priced charge, each in the order typed.
+ */
+export function equalBillLines(price: number, owners: string[], bill: BillDraft): BillLine[] {
+  // With no own lines every owner's one empty line is skipped, so only the discounts and charges
+  // come back, with their members sorted and their names tidied.
+  const adjustments = billFromDraft(
+    owners,
+    {},
+    { shared: [], discounts: bill.discounts, charges: bill.charges },
+  );
+  const base: BillLine[] =
+    price > 0 && owners.length > 0
+      ? [{ kind: 'shared', members: [...owners].sort(compareNames), name: '', amount: price }]
+      : [];
+  return [...base, ...adjustments];
+}
+
+/**
+ * The item Add Item and Save Edits store from an Equal Split form (BR-ES6, BR-ES29, BR-ES30). With
+ * no priced adjustment it is today's plain Equal item, byte for byte; otherwise it is the Custom
+ * item `equalSplitOf` reads back, with every owner in `amounts`, at ₱0.00 too. The keys are always
+ * built in the same order, so two stamps of the same fields serialize identically.
+ */
+export function itemFromEqualDraft(
+  id: string,
+  name: string,
+  price: number,
+  owners: string[],
+  bill: BillDraft,
+): PurchaseItem {
+  const lines = equalBillLines(price, owners, bill);
+  if (price <= 0 || owners.length === 0 || !lines.some((l) => l.kind !== 'shared')) {
+    return { id, mode: 'equal', name, totalPrice: price, owners };
+  }
+  return { id, mode: 'custom', name, amounts: billAmounts(lines, owners), bill: lines };
+}
+
+/** What the Equal Split form shows while it is typed (BR-ES4, BR-ES5, BR-ES15 to BR-ES19). */
+export type EqualDraftView = {
+  /** owner -> final share; every owner is present, keys in compareNames order. */
+  shares: Record<string, number>;
+  /** The price. */
+  subtotal: number;
+  /** Every priced discount, whether or not anyone is ticked on it. */
+  discounts: number;
+  /** Every priced charge. */
+  charges: number;
+  /** subtotal - discounts + charges (BR-ES5). */
+  total: number;
+  /** True when a discount or charge is priced: "(₱X each)" goes, and Shares and the footer show. */
+  adjusted: boolean;
+  discountHint: string | null;
+  chargeHint: string | null;
+  floorHint: string | null;
+};
+
+export function readEqualDraft(price: number, owners: string[], bill: BillDraft): EqualDraftView {
+  const shares = billAmounts(equalBillLines(price, owners, bill), owners);
+  const discounts = sectionTotal(bill.discounts);
+  const charges = sectionTotal(bill.charges);
+  const below = firstBelowZero(shares);
+  return {
+    shares,
+    subtotal: price,
+    discounts,
+    charges,
+    total: sumMoney([price, -discounts, charges]),
+    adjusted: discounts > 0 || charges > 0,
+    discountHint: splitHint(
+      bill.discounts,
+      owners,
+      (name) => `Add an amount for ${name} or remove it`,
+      (name) => (name ? `Choose who gets ${name}` : 'Choose who gets the unnamed discount'),
+    ),
+    // Never "Add an order first.": an Equal Split item has no orders, and a priced charge with
+    // nobody ticked is already blocked, because Add Item needs an owner (BR-ES15).
+    chargeHint: chargeHintFor(bill.charges, false),
+    // With no price Add Item is already disabled, and "Lower the discount" would point at the
+    // wrong box (D2).
+    floorHint:
+      price > 0 && below !== undefined
+        ? `${below}'s share would be ${formatSignedMoney(shares[below])}. Lower the discount.`
+        : null,
+  };
+}
+
+/**
+ * What Edit loads for an Equal Split item, plain or with discounts and charges (BR-ES26); null for
+ * any other item. Never null for a `mode: 'equal'` item. The base line is the price, so it is not
+ * loaded as a shared row.
+ */
+export function equalDraftFromItem(
+  item: PurchaseItem,
+  members: string[],
+): { price: string; owners: string[]; bill: BillDraft } | null {
+  const equal = equalSplitOf(item);
+  if (!equal) return null;
+  return {
+    price: equal.price.toFixed(2),
+    owners: equal.owners,
+    bill:
+      item.mode === 'custom'
+        ? { ...billDraftFromItem(item, members), shared: [] }
+        : EMPTY_BILL_DRAFT,
+  };
+}
+
+/** Equal Split to Custom Amounts (BR-ES20): equal shares as first lines, rows carried, Total Amount = the item total. */
+export function customDraftFromEqual(
+  price: number,
+  picked: string[],
+  bill: BillDraft,
+): { lines: LinesDraft; totalAmount: string; bill: BillDraft } {
+  const { total } = readEqualDraft(price, picked, bill);
+  return {
+    lines: linesFromEqualSplit(price, picked),
+    totalAmount: total > 0 ? total.toFixed(2) : '',
+    // The row objects are carried as they are, keys and ticks included, so "Everyone" stays "Everyone".
+    bill: { shared: [], discounts: bill.discounts, charges: bill.charges },
+  };
+}
+
+/**
+ * Custom Amounts to Equal Split (BR-ES21): the price is the Subtotal, which counts the picked
+ * members' own orders and every shared item; rows are carried, and orders and shared items go.
+ * Equal → Custom → Equal with nothing typed in between gives the same price, owners and rows
+ * (BR-ES21a), because the equal shares written as first lines add back to the price exactly.
+ */
+export function equalDraftFromCustom(
+  picked: string[],
+  lines: LinesDraft,
+  bill: BillDraft,
+): { price: string; bill: BillDraft } {
+  const { subtotal } = readBillDraft(picked, lines, bill);
+  return {
+    price: subtotal > 0 ? subtotal.toFixed(2) : '',
+    bill: { shared: [], discounts: bill.discounts, charges: bill.charges },
+  };
 }
