@@ -14,6 +14,7 @@ import {
   autoOpenTarget,
   buildCollection,
   formatCents,
+  openCardGone,
   pairPaymentIds,
   type CollectionCard as Card,
 } from '../lib/collection';
@@ -227,6 +228,15 @@ export function CollectionPage({
     profile.status,
     sync.loaded,
   ]);
+
+  // A card that leaves while it is open, settled by Mark all as paid or a final payment or taken
+  // away by Stop tracking, is no longer a card here, so the address stops naming it. It's a
+  // replace that changes nothing on screen, since the card is already gone. The landing above
+  // handles a card an address or entry names, so this waits for it.
+  useEffect(() => {
+    if (openId === null || landingId !== null || profile.status !== 'ready' || !sync.loaded) return;
+    if (openCardGone(isPaying(openId), cards.get(openId)?.bucket)) onOpenChange(null, 'fix');
+  }, [cards, isPaying, landingId, onOpenChange, openId, profile.status, sync.loaded]);
 
   // Arriving opens the first card with a claim waiting, once, when the profile has placed them. A
   // claim that arrives while the page is already open changes the badge and the count, and opens
