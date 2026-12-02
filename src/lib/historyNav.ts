@@ -1,4 +1,4 @@
-import { parsePath, screenToPath, type HatiEntry, type RealScreen } from './route';
+import { parsePath, samePlace, screenToPath, type HatiEntry, type RealScreen } from './route';
 
 /** A session's status as this account's list holds it, or undefined when it isn't in the list. */
 export type StatusOf = (id: string) => 'draft' | 'closed' | undefined;
@@ -76,8 +76,8 @@ export type PopInput = {
   dialogOpen: boolean;
   /** A running tour or guide: the idx of its entry, and the path it ends on. */
   owned: { idx: number; endPath: string } | null;
-  /** The path of the real screen on view. */
-  shownPath: string;
+  /** The real screen on view, so an entry that only repeats it can be told from one that moves on. */
+  shown: RealScreen;
   loaded: boolean;
   statusOf: StatusOf;
 };
@@ -111,7 +111,7 @@ export function decidePop(i: PopInput): PopDecision {
   const parsed = parsePath(i.path) ?? HOME;
   const landedPath = screenToPath(entry ? entry.screen : parsed);
   if (i.owned) return { type: 'endTutorial', landed, accept: landedPath === i.owned.endPath };
-  if (i.unsaved && landedPath !== i.shownPath) {
+  if (i.unsaved && landedPath !== screenToPath(i.shown)) {
     // With a dialog already open, Back is undone and no second one stacks: the work is kept and
     // the prompt is never bypassed (BR-BH11).
     return i.dialogOpen
@@ -124,20 +124,29 @@ export function decidePop(i: PopInput): PopDecision {
     return { type: 'show', landed, screen, write: true };
   }
 
+  const step = delta < 0 ? -1 : 1;
+  // Idx 0 is the first entry Hati wrote in this tab, so a stale entry there never sends the user
+  // out of Hati; at the far end there's nothing to skip to either (BR-BH8).
+  const room = step < 0 ? landed > 0 : landed < i.top;
+  // An entry that only repeats the screen on view is no move at all, so it is skipped too while
+  // there's somewhere to skip to. Going forward at the end of the stack the browser is put back
+  // instead, so Forward never lands on a copy of the screen it left; going back at idx 0 the
+  // entry is shown, because the next Back is the user's way out of Hati.
+  const nothingNew = (screen: RealScreen, write: boolean): PopDecision =>
+    step > 0 && samePlace(screen, i.shown)
+      ? { type: 'undo', delta: -delta }
+      : { type: 'show', landed, screen, write };
+
   if (i.loaded && isStale(entry, i.statusOf)) {
-    const step = delta < 0 ? -1 : 1;
-    // Idx 0 is the first entry Hati wrote in this tab, so a stale entry there never sends the
-    // user out of Hati; at the far end there's nothing to skip to either (BR-BH8).
-    if (step < 0 ? landed > 0 : landed < i.top) return { type: 'skip', landed, step };
-    return {
-      type: 'show',
-      landed,
-      screen: fixScreen(entry.screen, i.statusOf, 'load'),
-      write: true,
-    };
+    if (room) return { type: 'skip', landed, step };
+    return nothingNew(fixScreen(entry.screen, i.statusOf, 'load'), true);
   }
 
   const fixed = i.loaded ? fixScreen(entry.screen, i.statusOf, 'pop') : entry.screen;
+  if (samePlace(fixed, i.shown)) {
+    if (room) return { type: 'skip', landed, step };
+    return nothingNew(fixed, fixed !== entry.screen);
+  }
   const screen: RealScreen = fixed.kind === 'collection' ? { ...fixed, restored: true } : fixed;
   return { type: 'show', landed, screen, write: fixed !== entry.screen };
 }
@@ -149,4 +158,13 @@ export function decidePop(i: PopInput): PopDecision {
  */
 export function releaseBy(belowPath: string, end: RealScreen): 'back' | 'replace' {
   return screenToPath(end) === belowPath ? 'back' : 'replace';
+}
+
+/**
+ * What a failed create does with the session's entry. When it was made from Home, going back
+ * returns to the Home entry under it, so Home isn't left twice in a row; from anywhere else the
+ * entry becomes Home, as that is where the app lands.
+ */
+export function failedCreateBy(from: RealScreen): 'back' | 'replace' {
+  return from.kind === 'home' ? 'back' : 'replace';
 }

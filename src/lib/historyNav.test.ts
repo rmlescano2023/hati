@@ -3,6 +3,7 @@ import {
   decidePop,
   fixScreen,
   isStale,
+  failedCreateBy,
   releaseBy,
   type PopInput,
   type StatusOf,
@@ -122,7 +123,7 @@ describe('decidePop', () => {
     unsaved: false,
     dialogOpen: false,
     owned: null,
-    shownPath: '/',
+    shown: home,
     loaded: true,
     statusOf,
   };
@@ -170,7 +171,7 @@ describe('decidePop', () => {
   });
 
   describe('unsaved work on Expenses', () => {
-    const unsaved = { unsaved: true, shownPath: `/session/${A}/expenses` };
+    const unsaved = { unsaved: true, shown: tab(A) };
     it('asks when Back leaves the screen', () => {
       expect(pop({ ...unsaved, entry: at(2, home) })).toEqual({
         type: 'ask',
@@ -198,11 +199,13 @@ describe('decidePop', () => {
         delta: 1,
       });
     });
-    it('shows the screen when the entry has the same path', () => {
+    it('asks nothing when the entry is the same screen, which is skipped as a repeat', () => {
       // `unsaved` is false there by construction in App, but the path test is the rule's own.
-      expect(
-        pop({ ...unsaved, entry: at(2, tab(A)), shownPath: `/session/${A}/expenses` }),
-      ).toMatchObject({ type: 'show' });
+      expect(pop({ ...unsaved, entry: at(2, tab(A)), shown: tab(A) })).toEqual({
+        type: 'skip',
+        landed: 2,
+        step: -1,
+      });
     });
   });
 
@@ -269,6 +272,76 @@ describe('decidePop', () => {
     });
   });
 
+  describe('an entry that only repeats the screen on view', () => {
+    const history: RealScreen = { kind: 'history' };
+    it('is skipped going back while there is somewhere to go, as after skipping a deleted detail', () => {
+      // History at 3, a deleted detail at 2 (skipped), History at 1: the same place again.
+      expect(pop({ shown: history, entry: at(1, history) })).toEqual({
+        type: 'skip',
+        landed: 1,
+        step: -1,
+      });
+    });
+    it('is skipped past several in a row, Home to Home included', () => {
+      expect(pop({ cur: 2, top: 3, shown: home, entry: at(1, home) })).toMatchObject({
+        type: 'skip',
+        step: -1,
+      });
+    });
+    it('is shown at idx 0 going back, where Back is the way out of Hati', () => {
+      expect(pop({ cur: 1, shown: home, entry: at(0, home) })).toEqual({
+        type: 'show',
+        landed: 0,
+        screen: home,
+        write: false,
+      });
+    });
+    it('is skipped going forward while something is ahead', () => {
+      expect(pop({ cur: 1, top: 3, shown: home, entry: at(2, home) })).toMatchObject({
+        type: 'skip',
+        step: 1,
+      });
+    });
+    it('puts the browser back going forward at the end of the stack', () => {
+      expect(pop({ cur: 2, top: 3, shown: home, entry: at(3, home) })).toEqual({
+        type: 'undo',
+        delta: -1,
+      });
+    });
+    it('does that for a used-up tutorial entry left ahead, so Forward never lands on a copy', () => {
+      expect(pop({ cur: 2, top: 3, shown: home, entry: at(3, home, 'tour') })).toEqual({
+        type: 'undo',
+        delta: -1,
+      });
+      expect(pop({ cur: 2, top: 3, shown: tab(A), entry: at(3, tab(A), 'guide') })).toEqual({
+        type: 'undo',
+        delta: -1,
+      });
+    });
+    it('still shows a used-up entry that differs from the screen on view', () => {
+      expect(
+        pop({ cur: 2, top: 3, shown: { kind: 'history' }, entry: at(3, home, 'tour') }),
+      ).toEqual({
+        type: 'show',
+        landed: 3,
+        screen: home,
+        write: true,
+      });
+    });
+    it('leaves an entry that moves on alone', () => {
+      expect(pop({ shown: { kind: 'history' }, entry: at(2, home) })).toMatchObject({
+        type: 'show',
+        screen: home,
+      });
+    });
+    it('compares the screen, not transient fields', () => {
+      const card: RealScreen = { kind: 'collection', openSessionId: CLOSED };
+      expect(pop({ shown: { ...card, arrival: 'open' }, entry: at(2, card) })).toMatchObject({
+        type: 'skip',
+      });
+    });
+  });
+
   describe('an ordinary entry', () => {
     it('is shown as stored', () => {
       expect(pop({ entry: at(2, { kind: 'history' }) })).toEqual({
@@ -308,5 +381,13 @@ describe('decidePop', () => {
         write: true,
       });
     });
+  });
+});
+
+describe('failedCreateBy', () => {
+  it('goes back to the Home entry under a session created from Home, and replaces otherwise', () => {
+    expect(failedCreateBy(home)).toBe('back');
+    expect(failedCreateBy({ kind: 'collection' })).toBe('replace');
+    expect(failedCreateBy({ kind: 'history' })).toBe('replace');
   });
 });

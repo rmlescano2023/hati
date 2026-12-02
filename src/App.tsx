@@ -37,7 +37,7 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
-import { decidePop, fixScreen, releaseBy } from './lib/historyNav';
+import { decidePop, failedCreateBy, fixScreen, releaseBy } from './lib/historyNav';
 import {
   entryFor,
   parsePath,
@@ -474,18 +474,30 @@ export default function App() {
     // If the create fails before anything is entered, the session is taken off
     // the screen, so leave it for Home rather than for "Session not found". The
     // tour keeps its session as it is, since it narrates the screen it is on.
+    // Where it was made from and the entry it got, so a failure can go back to that entry.
+    const from = realOf(screenRef.current);
+    let at = -1;
     const id = createSession(
       name,
       phase === 'running'
         ? undefined
         : () => {
             const shown = screenRef.current;
-            if (shown.kind === 'session' && shown.sessionId === id)
-              navigate({ kind: 'home' }, 'replace');
+            if (shown.kind !== 'session' || shown.sessionId !== id) return;
+            if (failedCreateBy(from) === 'back' && cur.current === at) {
+              // The failed session's entry becomes Home before going back, so Forward doesn't
+              // lead to it, and Home isn't left in two entries side by side.
+              screenRef.current = { kind: 'home' };
+              setScreen({ kind: 'home' });
+              writeEntry({ kind: 'home' }, at, 'replace');
+              expecting.current = { idx: at - 1, then: null };
+              window.history.back();
+            } else navigate({ kind: 'home' }, 'replace');
           },
     );
     if (phase === 'running' && tourSession.current === null) tourSession.current = id;
     openSession(id);
+    at = cur.current;
   };
   // The tour narrates one tap on the highlighted button; a prompt in the middle
   // of it would be a step the tour knows nothing about.
@@ -788,7 +800,7 @@ export default function App() {
       unsaved: unsavedRef.current !== null && !bypass.current,
       dialogOpen: document.querySelector('dialog[open]') !== null,
       owned: o ? { idx: o.idx, endPath: screenToPath(endScreen) } : null,
-      shownPath: screenToPath(real),
+      shown: real,
       loaded: sync.loaded,
       statusOf: (id) => sessions.find((s) => s.id === id)?.status,
     });
