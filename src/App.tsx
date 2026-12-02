@@ -37,12 +37,13 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
-import { decidePop, releaseBy } from './lib/historyNav';
+import { decidePop, fixScreen, releaseBy } from './lib/historyNav';
 import {
   entryFor,
   parsePath,
   readEntry,
   samePlace,
+  screenId,
   screenToPath,
   type RealScreen,
 } from './lib/route';
@@ -211,6 +212,13 @@ export default function App() {
       window.history.back();
     } else writeEntry(end, o.idx, 'replace');
   };
+  /**
+   * A screen that names a session waits for the first load before it is trusted: it may name a
+   * finished session, a draft or one that isn't there (BR-BH15, BR-BH16).
+   */
+  const [settling, setSettling] = useState(screenId(start.screen) !== null);
+  /** Set when the load changed the screen, so the entry is rewritten to match once it has rendered. */
+  const fixPending = useRef(false);
   /** Remounts Collection when a join lands while it is already up, the one same-screen arrival. */
   const [collectionMount, setCollectionMount] = useState(0);
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
@@ -296,6 +304,7 @@ export default function App() {
    */
   const navigate = (next: RealScreen, mode: 'push' | 'replace') => {
     setScreen(next);
+    setSettling(false);
     if (phase === 'running') return;
     // The state already on screen adds no Back step (BR-BH2).
     const push = mode === 'push' && !samePlace(next, realOf(screenRef.current));
@@ -833,6 +842,7 @@ export default function App() {
         setPlusMenu(null);
         window.scrollTo(0, 0);
         bypass.current = false;
+        if (!sync.loaded && screenId(decision.screen) !== null) setSettling(true);
         if (decision.write) writeEntry(decision.screen, decision.landed, 'replace');
         break;
     }
@@ -842,6 +852,25 @@ export default function App() {
     window.addEventListener('popstate', listener);
     return () => window.removeEventListener('popstate', listener);
   }, []);
+
+  // Once the sessions are here, a screen that names one is corrected for what it is now. Set while
+  // rendering, so the render that follows already has the fixed screen and a finished session's tab
+  // is never drawn as editable (BR-BH10).
+  if (settling && sync.loaded) {
+    setSettling(false);
+    if (screen.kind !== 'practice') {
+      const fixed = fixScreen(screen, (id) => sessions.find((s) => s.id === id)?.status, 'load');
+      if (fixed !== screen) {
+        setScreen(fixed);
+        fixPending.current = true;
+      }
+    }
+  }
+  useEffect(() => {
+    if (!fixPending.current) return;
+    fixPending.current = false;
+    writeEntry(realOf(screen), cur.current, 'replace');
+  }, [screen]);
 
   // Whether a load has ever landed. Set while rendering rather than in an
   // effect, so the render that follows the first load already knows.
@@ -876,6 +905,13 @@ export default function App() {
     shown.kind === 'session'
       ? { kind: 'session', tab: shown.tab }
       : { kind: shown.kind === 'historyDetail' ? 'history' : shown.kind };
+
+  // After a failed first load neither a session nor "Session not found" can be told apart, so the
+  // banner shows and the address stays until a load succeeds (BR-BH13, AC-BH6.5).
+  // Only for a screen the address named: one made in the app, such as a session created while the
+  // first load has failed, has nothing to wait for.
+  const waiting =
+    settling && !sync.loaded && (screen.kind === 'session' || screen.kind === 'historyDetail');
 
   return (
     <PageShell
@@ -1119,7 +1155,7 @@ export default function App() {
           }
         />
       )}
-      {screen.kind === 'historyDetail' && (
+      {screen.kind === 'historyDetail' && !waiting && (
         <HistoryDetailPage
           sessionId={screen.sessionId}
           back={screen.back}
@@ -1149,7 +1185,7 @@ export default function App() {
           }}
         />
       )}
-      {screen.kind === 'session' && (
+      {screen.kind === 'session' && !waiting && (
         <SessionWorkspace
           sessionId={screen.sessionId}
           paidByPicks={paidByPicks}
