@@ -81,7 +81,7 @@ describe('NavTabs phone tab bar', () => {
     expect(rest).not.toMatch(/\.newWide\b/);
   });
 
-  it("gives the active tab a saturated icon on a light green tint, with the label on --accent-text to keep 4.5:1", () => {
+  it('gives the active tab a saturated icon on a light green tint, with the label on --accent-text to keep 4.5:1', () => {
     const css = readFileSync(resolve(__dirname, 'NavTabs.module.css'), 'utf8').replace(
       /\/\*[\s\S]*?\*\//g,
       '',
@@ -93,5 +93,35 @@ describe('NavTabs phone tab bar', () => {
     expect(active).toContain('font-weight: 600;');
     expect(css).toMatch(/\.bar \.active \.tabLabel \{\s*color: var\(--accent-text\);/);
     expect(css).toMatch(/\.bar \.active \.tabIcon \{\s*stroke-width: 2\.25;/);
+  });
+});
+
+describe('tabs keep their width when selected', () => {
+  const css = readFileSync(resolve(__dirname, 'NavTabs.module.css'), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+
+  it('labels each tab for the CSS that reserves its bold width, without changing its text', () => {
+    const markup = render();
+    for (const label of ['Home', 'Collection', 'History']) {
+      expect(markup).toContain(`data-label="${label}">${label}</span>`);
+    }
+    expect(markup.replace(/<[^>]+>/g, '')).toBe('HomeCollectionHistory');
+  });
+
+  it('reserves the active weight on desktop and the phone bar, hidden from a screen reader', () => {
+    const after = css.match(/\.tabLabel::after \{([^}]*)\}/)?.[1] ?? '';
+    expect(after).toContain('content: attr(data-label);');
+    expect(after).toContain('height: 0;');
+    expect(after).toContain('visibility: hidden;');
+    expect(after).toContain('font-weight: 500;');
+    expect(css).toMatch(/\.bar \.tabLabel::after \{\s*font-weight: 600;/);
+  });
+
+  it('animates only colour, background and shadow, never the weight or width', () => {
+    expect(css).not.toContain('transition: all');
+    const tab = css.match(/\.tab \{([^}]*)\}/)?.[1] ?? '';
+    expect(tab).toMatch(/transition:\s*color 0\.15s,\s*background 0\.15s,\s*box-shadow 0\.15s;/);
   });
 });

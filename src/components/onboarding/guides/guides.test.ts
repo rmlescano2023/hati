@@ -11,7 +11,7 @@ import { PracticeScene } from './PracticeExpenses';
 import { PracticeCollectionScene } from './PracticeCollection';
 import { parsePaymentsInput } from '../../../../api/_validate';
 import { PracticeProfileProvider, useProfile } from '../../../context/ProfileContext';
-import { billAmounts, billMatches, billMembers } from '../../../lib/bill';
+import { billAmounts, billMatches, billMembers, equalSplitOf } from '../../../lib/bill';
 import { getItemTotal } from '../../../lib/calculations';
 import { buildCard, buildCollection, isFullyPaid } from '../../../lib/collection';
 import { addPaymentsTo, removePaymentFrom, settleOne } from '../../../lib/memorySessions';
@@ -123,6 +123,18 @@ describe('scene X3 (AC-TG2.2, AC-TG2.5)', () => {
     const after = readBillDraft(members, filled, bill);
     expect(after.entered).toBe(860);
     expect(after.shares.Dino).toBe(160);
+  });
+});
+
+describe('the practice dinner is not Equal-shaped (equal-split-adjustments 7)', () => {
+  // It has own orders, so Edit opens it in Custom Amounts and every X3 target stays mounted.
+  it('is Custom in X3 and in the dinner X4 stages', () => {
+    const dinners = [
+      scenes.X3.form!.row.item,
+      ...scenes.X4.staged.map((s) => s.item).filter((i) => i.name === 'Dinner at the grill'),
+    ];
+    expect(dinners).toHaveLength(2);
+    for (const item of dinners) expect(equalSplitOf(item)).toBeNull();
   });
 });
 

@@ -1,12 +1,15 @@
 import { EqualSplitFields } from './EqualSplitFields';
 import { CustomAmountFields } from './CustomAmountFields';
+import { EqualAdjustmentFields } from './EqualAdjustmentFields';
 import { ClearableInput } from '../shared/ClearableInput';
-import type {
-  BillDraft,
-  BillDraftView,
-  BillSection,
-  LineDraft,
-  LinesDraft,
+import {
+  hasBillRows,
+  type BillDraft,
+  type BillDraftView,
+  type BillSection,
+  type EqualDraftView,
+  type LineDraft,
+  type LinesDraft,
 } from '../../lib/orderLines';
 import { clipMoneyInput } from '../../lib/money';
 import type { ItemMode } from '../../types';
@@ -15,7 +18,7 @@ import styles from './ItemModeFields.module.css';
 export type ItemDraft = {
   mode: ItemMode;
   name: string;
-  /** Equal Split: the item's total price. */
+  /** Equal Split: the item's total price, or its Subtotal while it has discounts or charges. */
   price: string;
   /** Who is in the item: Equal Split's owners, and Custom Amounts' picked members. */
   owners: Record<string, boolean>;
@@ -24,7 +27,7 @@ export type ItemDraft = {
   totalAmount: string;
   /** Custom Amounts: each picked member's order lines. */
   lines: LinesDraft;
-  /** Custom Amounts: the receipt's shared orders, discounts and charges. */
+  /** The receipt's shared orders, discounts and charges; Equal Split uses discounts and charges only. */
   bill: BillDraft;
   /**
    * Custom Amounts: true from the moment Edit loads an item until the Total Amount box is
@@ -57,8 +60,6 @@ export type ItemDraftHandlers = {
   removeBillRow: (section: BillSection, index: number) => void;
   toggleRowEveryone: (section: 'shared' | 'discounts', index: number) => void;
   toggleRowMember: (section: 'shared' | 'discounts', index: number, member: string) => void;
-  /** The Equal Split hint's switch to Custom Amounts with a shared order and a discount. */
-  switchForDiscount: () => void;
 };
 
 export type ItemDraftDerived = {
@@ -71,6 +72,8 @@ export type ItemDraftDerived = {
   missingPrice: string | null;
   /** The receipt as typed: each member's share, the figures and the hints (BR-CA16, BR-CA17). */
   bill: BillDraftView;
+  /** Equal Split: each owner's final share, the figures and the hints (BR-ES4, BR-ES5, BR-ES15). */
+  equal: EqualDraftView;
 };
 
 type Props = {
@@ -81,6 +84,8 @@ type Props = {
 };
 
 export function ItemModeFields({ members, draft, handlers, derived }: Props) {
+  // The price is a Subtotal once any discount or charge row exists, priced or not (BR-ES16).
+  const subtotal = hasBillRows(draft.bill);
   return (
     <div className={styles.wrap}>
       {/* Equal Split's price sits beside the name: a full-width name box
@@ -99,10 +104,10 @@ export function ItemModeFields({ members, draft, handlers, derived }: Props) {
         </div>
         {draft.mode === 'equal' && (
           <div className={`${styles.field} ${styles.priceField}`}>
-            <label htmlFor="item-price">Total Price (₱)</label>
+            <label htmlFor="item-price">{subtotal ? 'Subtotal (₱)' : 'Total Price (₱)'}</label>
             <ClearableInput
               id="item-price"
-              clearLabel="Clear total price"
+              clearLabel={subtotal ? 'Clear subtotal' : 'Clear total price'}
               type="number"
               min="0"
               step="0.01"
@@ -115,16 +120,30 @@ export function ItemModeFields({ members, draft, handlers, derived }: Props) {
       </div>
 
       {draft.mode === 'equal' ? (
-        <EqualSplitFields
-          members={members}
-          price={draft.price}
-          owners={draft.owners}
-          allSelected={draft.allSelected}
-          onToggleAll={handlers.toggleAll}
-          onToggleOwner={handlers.toggleOwner}
-          selectedCount={derived.picked.length}
-          onSwitchForDiscount={handlers.switchForDiscount}
-        />
+        <>
+          <EqualSplitFields
+            members={members}
+            price={draft.price}
+            owners={draft.owners}
+            allSelected={draft.allSelected}
+            onToggleAll={handlers.toggleAll}
+            onToggleOwner={handlers.toggleOwner}
+            selectedCount={derived.picked.length}
+            adjusted={derived.equal.adjusted}
+          />
+          {members.length > 0 && (
+            <EqualAdjustmentFields
+              picked={derived.picked}
+              bill={draft.bill}
+              view={derived.equal}
+              onAddBillRow={handlers.addBillRow}
+              onBillRowChange={handlers.setBillRow}
+              onRemoveBillRow={handlers.removeBillRow}
+              onToggleRowEveryone={handlers.toggleRowEveryone}
+              onToggleRowMember={handlers.toggleRowMember}
+            />
+          )}
+        </>
       ) : (
         <CustomAmountFields
           members={members}

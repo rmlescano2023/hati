@@ -1,6 +1,11 @@
+/* Baseline, not centre: "Back to Home" lines up with the title's first line (the name, or the
+   date when the session is unnamed), however many lines sit under it (the date, "Need help?").
+   Centring it on the whole stack put it lower than the title. A one-line title and Back still
+   look as they did, since centring and baseline agree there, and the pencil keeps centring on
+   --first-line inside the title block. */
 .bar {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
@@ -169,6 +174,13 @@
   line-height: 1.45;
   color: var(--accent-text);
   cursor: pointer;
+}
+
+/* The empty line that keeps the header as tall on Breakdown and Summary as on Expenses. It is the
+   same box as the link (same margins, padding and line height, and so the same phone rule), only
+   unseen, so the two can't drift apart. */
+.helpSpacer {
+  visibility: hidden;
 }
 
 .help:hover {

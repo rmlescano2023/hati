@@ -26,8 +26,6 @@ type Props = {
   paidBy: PaidByMemory;
   /** A guide's practice: the scene's staged list and form seed, and no reload warning (tab-guides). */
   practice?: { seed?: PurchaseFormSeed; initialStaged?: StagedItem[] };
-  /** Starts the Expenses guide; Group Members offers it while the session has no members. */
-  onHelp?: () => void;
   /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
   showDevTools?: boolean;
 };
@@ -48,7 +46,6 @@ export function ExpensesPage({
   onSavedEditEnd,
   paidBy,
   practice,
-  onHelp,
   showDevTools,
 }: Props) {
   // Held here rather than in the card so Group Members can see what is staged.
@@ -87,7 +84,6 @@ export function ExpensesPage({
       <MemberList
         staged={staged}
         savedEdit={savedEdit}
-        onHelp={onHelp}
         onClearAll={() => {
           setStaged([]);
           paidBy.write(NO_PAID_BY_PICK);
