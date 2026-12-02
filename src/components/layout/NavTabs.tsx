@@ -36,7 +36,9 @@ export function NavTabs({ active, onChange, actions, counts = {} }: Props) {
             onClick={() => onChange(id)}
           >
             <Icon className={styles.tabIcon} />
-            <span className={styles.tabLabel}>{label}</span>
+            <span className={styles.tabLabel} data-label={label}>
+              {label}
+            </span>
             {(counts[id] ?? 0) > 0 && (
               <>
                 <span className={styles.count} aria-hidden="true">

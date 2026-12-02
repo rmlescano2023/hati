@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { includableGroups, includeMember } from './includeMember';
+import { equalSplitOf } from './bill';
+import { equalExampleA, equalExampleD } from './billExamples';
 import {
   getItemShares,
   getRawOwedMatrix,
@@ -334,5 +336,76 @@ describe('includableGroups with an item to skip', () => {
       includableGroups(records, members, 'Cy', undefined),
     );
     expect(includableGroups(records, members, 'Cy')[0].items).toHaveLength(1);
+  });
+});
+
+describe('Equal Split items with discounts and charges (BR-ES25)', () => {
+  const rec = (item: CustomAmountItem) => record('2026-12-02', paidBy('Ben'), [item]);
+
+  it('AC-ES10.1: offers ES-A at its net price', () => {
+    const groups = includableGroups(
+      [rec(equalExampleA())],
+      ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay', 'Gus'],
+      'Gus',
+    );
+    expect(groups[0].items.map((i) => [i.name, i.price])).toEqual([['Set meal', 3000]]);
+  });
+
+  it('AC-ES10.2: including Gus splits the price and the charge again, and the total stays', () => {
+    const records = [rec(equalExampleA())];
+    const [after] = includeMember(records, 'Gus', refsOf(records));
+    const item = after.items[0] as CustomAmountItem;
+    expect(item.amounts).toEqual({
+      Ana: 171.44,
+      Ben: 471.43,
+      Cy: 471.43,
+      Dan: 471.43,
+      Eve: 471.43,
+      Fay: 471.42,
+      Gus: 471.42,
+    });
+    expect(getRecordTotal(after)).toBe(3000);
+    const equal = equalSplitOf(item)!;
+    expect(equal.price).toBe(3000);
+    expect(equal.owners).toHaveLength(7);
+    expect(equal.adjustments[0]).toEqual({
+      kind: 'discount',
+      members: ['Ana'],
+      name: 'PWD',
+      amount: 300,
+    });
+    expect(after.payors).toEqual(records[0].payors);
+  });
+
+  it('AC-ES10.3: does not offer ES-D to Cy, and includeMember skips it', () => {
+    const records = [rec(equalExampleD())];
+    expect(includableGroups(records, ['Ana', 'Ben', 'Cy'], 'Cy')).toEqual([]);
+    expect(includeMember(records, 'Cy', refsOf(records))[0]).toBe(records[0]);
+  });
+
+  it('keeps the holders of a discount that covered every owner', () => {
+    const item = equalExampleA();
+    const owners = ['Ana', 'Ben', 'Cy'];
+    const bill = [
+      { kind: 'shared' as const, members: owners, name: '', amount: 300 },
+      { kind: 'discount' as const, members: owners, name: 'Promo', amount: 30 },
+    ];
+    const everyone: CustomAmountItem = {
+      ...item,
+      amounts: { Ana: 90, Ben: 90, Cy: 90 },
+      bill,
+    };
+    const records = [rec(everyone)];
+    const [after] = includeMember(records, 'Dan', refsOf(records));
+    const equal = equalSplitOf(after.items[0])!;
+    expect(equal.adjustments[0]).toMatchObject({ members: owners });
+    expect((after.items[0] as CustomAmountItem).amounts.Dan).toBe(75);
+  });
+
+  it('leaves a plain Equal item as it was (AC-ES10.2)', () => {
+    const taxi = equalItem('Taxi', 100, ['Ben', 'Cy']);
+    const records = [record('2026-12-02', paidBy('Ben'), [taxi])];
+    const [after] = includeMember(records, 'Dan', refsOf(records));
+    expect(after.items[0]).toEqual({ ...taxi, owners: ['Ben', 'Cy', 'Dan'] });
   });
 });

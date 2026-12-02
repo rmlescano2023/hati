@@ -16,8 +16,16 @@ import {
 } from './calculations';
 import { allocateProportionally, roundMoney, splitEvenly, sumMoney } from './money';
 import { compareNames, sortNames, toTitleCase } from './format';
-import { billAmounts, billLineParts, billMatches, billMembers } from './bill';
-import { exampleA, exampleB, exampleD1, exampleE } from './billExamples';
+import { billAmounts, billLineParts, billMatches, billMembers, equalSplitOf } from './bill';
+import {
+  equalExampleA,
+  equalExampleB,
+  equalExampleD,
+  exampleA,
+  exampleB,
+  exampleD1,
+  exampleE,
+} from './billExamples';
 import { parseSession } from './storage';
 import { itemFromLines, linesFromItem } from './orderLines';
 import type {
@@ -809,5 +817,101 @@ describe('purgeMemberFromItem with a bill', () => {
         (item.bill as BillLine[])[2],
       ]);
     });
+  });
+});
+
+describe('purgeMemberFromItem with an Equal Split item that has adjustments (BR-ES27)', () => {
+  const purge = (item: CustomAmountItem, member: string) => purgeMemberFromItem(item, member);
+
+  it('ES-F1: removing Ben from ES-A keeps every other share, and stays Equal-shaped', () => {
+    const out = purge(equalExampleA(), 'Ben') as CustomAmountItem;
+    expect(out.amounts).toEqual({ Ana: 250, Cy: 550, Dan: 550, Eve: 550, Fay: 550 });
+    expect(getItemTotal(out)).toBe(2450);
+    const equal = equalSplitOf(out)!;
+    expect(equal.price).toBe(2500);
+    expect(equal.owners).toEqual(['Ana', 'Cy', 'Dan', 'Eve', 'Fay']);
+    expect(equal.adjustments.map((a) => [a.kind, a.amount])).toEqual([
+      ['discount', 300],
+      ['charge', 250],
+    ]);
+    expect(billMatches(out.bill!, out.amounts)).toBe(true);
+  });
+
+  it('ES-F2: removing Ana drops the PWD row, and the charge keeps it Equal-shaped', () => {
+    const out = purge(equalExampleA(), 'Ana') as CustomAmountItem;
+    expect(out.amounts).toEqual({ Ben: 550, Cy: 550, Dan: 550, Eve: 550, Fay: 550 });
+    expect(getItemTotal(out)).toBe(2750);
+    const equal = equalSplitOf(out)!;
+    expect(equal.price).toBe(2500);
+    expect(equal.adjustments.map((a) => [a.kind, a.amount])).toEqual([['charge', 250]]);
+  });
+
+  it('ES-F3: removing Ana from ES-D leaves the price line alone, so it is a plain Equal item', () => {
+    const out = purge(equalExampleD(), 'Ana');
+    expect(out).toEqual({
+      id: 'item_es_d',
+      mode: 'equal',
+      name: 'Pasta',
+      totalPrice: 300,
+      owners: ['Ben'],
+    });
+    expect(Object.keys(out!)).toEqual(['id', 'mode', 'name', 'totalPrice', 'owners']);
+    expect(getItemShares(out!)).toEqual({ Ben: 300 });
+  });
+
+  it('ES-F4: removing Ben from ES-D leaves ₱0.00, so the item goes', () => {
+    expect(purge(equalExampleD(), 'Ben')).toBeNull();
+  });
+
+  it('keeps the others at their shares with odd centavos (ES-B, remove Ana)', () => {
+    const out = purge(equalExampleB(), 'Ana') as CustomAmountItem;
+    expect(out.amounts).toEqual({ Ben: 366.66, Cy: 266.66 });
+    expect(equalSplitOf(out)!.price).toBe(666.66);
+    expect(billMatches(out.bill!, out.amounts)).toBe(true);
+  });
+
+  it('never moves another owner’s share, for every member and every odd price', () => {
+    for (let cents = 1; cents <= 100; cents += 1) {
+      const item = equalExampleB();
+      const price = 1000 + cents / 100;
+      const bill: BillLine[] = [
+        { ...item.bill![0], amount: price } as BillLine,
+        ...item.bill!.slice(1),
+      ];
+      const stored = { ...item, amounts: billAmounts(bill, Object.keys(item.amounts)), bill };
+      for (const gone of Object.keys(stored.amounts)) {
+        const out = purge(stored, gone) as CustomAmountItem;
+        const { [gone]: _gone, ...rest } = stored.amounts;
+        void _gone;
+        expect(getItemShares(out)).toEqual(rest);
+      }
+    }
+  });
+});
+
+describe('an Equal Split item with adjustments in the summary and Breakdown (AC-ES4.1, AC-ES6.6)', () => {
+  const members = ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay'];
+
+  it('AC-ES4.1: with One Payor Ben, Ana owes 200.00 and Cy to Fay 500.00 each', () => {
+    const rec = record('2026-12-02', single('Ben'), [equalExampleA({ charge: false })]);
+    const raw = getRawOwedMatrix([rec], members);
+    expect(raw.Ben).toEqual({ Ana: 200, Ben: 0, Cy: 500, Dan: 500, Eve: 500, Fay: 500 });
+  });
+
+  it('gives the same raw matrix as a Custom item with the same amounts', () => {
+    const equal = equalExampleA();
+    const custom = customItem('Set meal', equal.amounts);
+    const a = getRawOwedMatrix([record('2026-12-02', single('Ben'), [equal])], members);
+    const b = getRawOwedMatrix([record('2026-12-02', single('Ben'), [custom])], members);
+    expect(a).toEqual(b);
+  });
+
+  it('adds item totals only, so the group Total is the net (AC-ES6.6)', () => {
+    const records = [
+      record('2026-12-02', single('Ben'), [equalExampleA(), equalExampleA({ charge: false })]),
+    ];
+    const [group] = groupRecordsForBreakdown(records, members, 'asc');
+    expect(group.rows.map((r) => r.total)).toEqual([3000, 2700]);
+    expect(group.grandTotal).toBe(5700);
   });
 });

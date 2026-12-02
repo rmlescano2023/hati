@@ -34,6 +34,7 @@ import {
   type KnownNames,
 } from './collection';
 import { NICKNAMES_MAX } from './profileName';
+import { equalExampleA } from './billExamples';
 import type { Claim, Payment, PurchaseRecord, Session } from '../types';
 
 const names = (displayName: string | null, ...nicknames: string[]): KnownNames => ({
@@ -140,6 +141,24 @@ describe('settlementPairs', () => {
 
   it('gives an even session no lines', () => {
     expect(settlementPairs(tripD())).toEqual([]);
+  });
+
+  it('settles an Equal Split item with adjustments as a Custom item of the same amounts (BR-ES31)', () => {
+    const equal = equalExampleA();
+    const members = Object.keys(equal.amounts);
+    const withItem = (item: PurchaseRecord['items'][number]): PurchaseRecord => ({
+      ...purchase('r9', 'Ben', 0, members),
+      items: [item],
+    });
+    const custom = {
+      id: equal.id,
+      mode: 'custom' as const,
+      name: equal.name,
+      amounts: equal.amounts,
+    };
+    const pairs = settlementPairs({ members, records: [withItem(equal)] });
+    expect(pairs).toEqual(settlementPairs({ members, records: [withItem(custom)] }));
+    expect(pairs).toContainEqual({ debtor: 'Ana', creditor: 'Ben', amountCents: 25000 });
   });
 });
 
