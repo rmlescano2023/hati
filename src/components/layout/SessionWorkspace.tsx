@@ -179,6 +179,14 @@ export function SessionWorkspace({
                     <HelpIcon className={styles.helpIcon} />
                   </button>
                 )}
+                {/* On the other tabs the line stays, empty, so the header is as tall as on
+                    Expenses and the tabs under it don't move between tabs. It is not a second
+                    #workspace-help, takes no focus and is hidden from a screen reader. */}
+                {tab !== 'expenses' && onHelp && (
+                  <span className={`${styles.help} ${styles.helpSpacer}`} aria-hidden="true">
+                    {'\u00A0'}
+                  </span>
+                )}
               </span>
             )}
             {/* Practice is never saved, so there's nothing to rename (owner, PR 2). */}

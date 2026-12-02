@@ -75,6 +75,28 @@ describe('the "Need help?" link (tab-guides AC-TG1.1, AC-TG1.2)', () => {
     expect(markup).not.toContain('Need help?');
     expect(markup).not.toContain('workspace-help');
   });
+
+  it('keeps its line on Breakdown and Summary as an empty, hidden spacer, so the tabs do not move', () => {
+    for (const tab of ['breakdown', 'summary'] as const) {
+      const markup = render(tab, noop);
+      const spacer =
+        markup.match(/<span class="[^"]*helpSpacer[^"]*"[^>]*>[^<]*<\/span>/)?.[0] ?? '';
+      expect(spacer).toContain('aria-hidden="true"');
+      expect(spacer).toContain('help');
+      expect(spacer).not.toContain('id=');
+      expect(spacer).not.toContain('data-tour');
+      expect(spacer).not.toContain('tabindex');
+      expect(spacer.replace(/<[^>]+>/g, '').trim()).toBe('');
+      expect(markup).not.toContain('<button type="button" id="workspace-help"');
+    }
+  });
+
+  it('shows no spacer on Expenses, where the link is, or when no guide can start', () => {
+    expect(render('expenses', noop)).not.toContain('helpSpacer');
+    for (const tab of ['expenses', 'breakdown', 'summary'] as const) {
+      expect(render(tab)).not.toContain('helpSpacer');
+    }
+  });
 });
 
 describe('the rename pencil (tab-guides PR 2)', () => {
