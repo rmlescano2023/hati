@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import {
-  KEY_SCROLL_MS,
-  OWN_SCROLL_GAP_MS,
-  scrollKeyCounts,
-  trackScroll,
-} from '../lib/navCollapse';
+import { KEY_SCROLL_MS, OWN_SCROLL_GAP_MS, scrollKeyCounts, trackScroll } from '../lib/navCollapse';
 import { usePhoneWidth } from './usePhoneWidth';
 
 /** Where a key press landed, which decides whether it scrolls the page (see scrollKeyCounts). */
@@ -13,7 +8,9 @@ function keyTarget(target: EventTarget | null): 'field' | 'control' | 'page' {
   if (target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]')) {
     return 'field';
   }
-  if (target.closest('button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"]')) {
+  if (
+    target.closest('button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"]')
+  ) {
     return 'control';
   }
   return 'page';

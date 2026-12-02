@@ -48,7 +48,7 @@ describe('trackScroll collapsing (AC-2.1, BR-4)', () => {
     expect(run([10, 400, 3000], false, { lastY: 5, down: 0 })).toEqual([null, null, null]);
   });
 
-  it('does not count an app scroll in the middle of the reader\'s own', () => {
+  it("does not count an app scroll in the middle of the reader's own", () => {
     expect(run([5, 100, 105], [true, false, true], { lastY: 1, down: 0 })).toEqual([
       null,
       null,
