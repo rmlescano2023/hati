@@ -34,7 +34,9 @@ export function SessionTabs({ active, onChange }: Props) {
             onClick={() => onChange(id)}
           >
             <Icon className={styles.tabIcon} />
-            <span className={styles.tabLabel}>{label}</span>
+            <span className={styles.tabLabel} data-label={label}>
+              {label}
+            </span>
           </button>
         ))}
       </nav>
