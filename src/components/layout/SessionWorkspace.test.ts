@@ -120,7 +120,7 @@ describe('the rename pencil (tab-guides PR 2)', () => {
   });
 });
 
-describe('the empty-session hint in Group Members', () => {
+describe('the empty state in Group Members', () => {
   const empty: Session = {
     id: 'practice_empty',
     status: 'draft',
@@ -154,18 +154,24 @@ describe('the empty-session hint in Group Members', () => {
       }),
     );
 
-  it('offers the guide under the empty state', () => {
+  it('says only that there are no members, and leaves the guide to "Need help?" in the header', () => {
     const markup = render(empty, noop);
     expect(markup).toContain('No members yet.');
-    expect(markup).toContain('New to Hati?');
-    expect(markup).toContain('See how to log expenses');
+    expect(markup).not.toContain('Add some above');
+    expect(markup).not.toContain('New to Hati?');
+    expect(markup).not.toContain('See how to log expenses.');
+    expect(markup).toContain('id="workspace-help"');
   });
 
-  it('is absent while the guide cannot start, as during the first-run tour', () => {
-    expect(render(empty)).not.toContain('New to Hati?');
+  it('says the same with no guide to start, as during the first-run tour', () => {
+    const markup = render(empty);
+    expect(markup).toContain('No members yet.');
+    expect(markup).not.toContain('New to Hati?');
   });
 
-  it('is absent once the session has members', () => {
-    expect(render({ ...empty, members: ['Ana'] }, noop)).not.toContain('New to Hati?');
+  it('shows the members instead once the session has some', () => {
+    const markup = render({ ...empty, members: ['Ana'] }, noop);
+    expect(markup).not.toContain('No members yet.');
+    expect(markup).toContain('aria-label="Remove Ana"');
   });
 });

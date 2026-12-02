@@ -223,7 +223,6 @@ export function SessionWorkspace({
           onSavedEditEnd={endSavedEdit}
           paidBy={paidBy}
           practice={practice}
-          onHelp={onHelp}
           showDevTools={showDevTools}
         />
       )}
