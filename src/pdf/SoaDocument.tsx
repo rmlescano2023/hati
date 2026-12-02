@@ -237,8 +237,9 @@ export function SoaDocument({ members, records, name, inviteUrl, dueDate }: SoaP
           groups
             .slice()
             .sort((a, b) => a.date.localeCompare(b.date) || compareNames(a.key, b.key))
-            .map((group) => (
+            .map((group, index) => (
               <TransactionTable
+                first={index === 0}
                 key={group.key}
                 group={group}
                 members={sortedMembers}

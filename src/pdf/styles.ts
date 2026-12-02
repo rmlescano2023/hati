@@ -172,7 +172,8 @@ export const styles = StyleSheet.create({
   },
   payorRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end' },
 
-  tableGroup: { marginBottom: 16 },
+  tableGroup: {},
+  groupGap: { paddingTop: 16 },
   groupAnchor: { height: 0 },
   headRow: {
     flexDirection: 'row',
