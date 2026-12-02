@@ -1,4 +1,3 @@
-import { Button } from '../shared/Button';
 import { OwnerGrid } from '../shared/OwnerGrid';
 import { formatMoney } from '../../lib/format';
 import { splitEvenly } from '../../lib/money';
@@ -14,10 +13,10 @@ type Props = {
   onToggleOwner: (member: string) => void;
   selectedCount: number;
   /**
-   * Switches the item to Custom Amounts with its price as a shared order and an empty discount
-   * (bill-ux-polish-2 item 5).
+   * True while a discount or charge is priced: each owner's share isn't the price divided any more,
+   * so "(₱X each)" goes and the Shares list takes over (BR-ES17).
    */
-  onSwitchForDiscount: () => void;
+  adjusted: boolean;
 };
 
 export function EqualSplitFields({
@@ -28,11 +27,11 @@ export function EqualSplitFields({
   onToggleAll,
   onToggleOwner,
   selectedCount,
-  onSwitchForDiscount,
+  adjusted,
 }: Props) {
   const parsed = Number.parseFloat(price);
   const perHead =
-    Number.isFinite(parsed) && parsed > 0 && selectedCount > 0
+    !adjusted && Number.isFinite(parsed) && parsed > 0 && selectedCount > 0
       ? splitEvenly(parsed, selectedCount)[0]
       : null;
 
@@ -53,22 +52,6 @@ export function EqualSplitFields({
             onToggleAll={onToggleAll}
             onToggle={onToggleOwner}
           />
-        )}
-        {/* Equal Split can't take a discount off one person; Custom Amounts can, with a
-            shared order for everyone and a discount for that person. Tapping it does that switch
-            for the user (bill-ux-polish-2 item 5). */}
-        {members.length > 0 && selectedCount > 0 && (
-          <p className={styles.hint}>
-            Need a discount for one person?{' '}
-            <Button
-              variant="ghost"
-              size="sm"
-              className={`link-action ${styles.hintLink}`}
-              onClick={onSwitchForDiscount}
-            >
-              Switch to Custom Amounts and add a shared item.
-            </Button>
-          </p>
         )}
       </div>
     </div>

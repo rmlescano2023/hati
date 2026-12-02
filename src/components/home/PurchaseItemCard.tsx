@@ -22,14 +22,17 @@ import {
   EMPTY_BILL_DRAFT,
   addBillRow,
   billDraftFromItem,
-  billForOneDiscount,
   blankPicked,
+  customDraftFromEqual,
+  equalDraftFromCustom,
+  equalDraftFromItem,
   fillRemainder,
+  itemFromEqualDraft,
   itemFromLines,
-  linesFromEqualSplit,
   linesFromItem,
   linesOf,
   readBillDraft,
+  readEqualDraft,
   removeBillRow,
   setBillRow,
   shownTotalAmount,
@@ -88,35 +91,41 @@ type EditRestore = { date: string; payorMode: PayorMode; singlePayor: string; mo
 
 /** The fields as they stand to show `item`, which is what Edit loads. */
 function draftFromItem(item: PurchaseItem, members: string[]): ItemDraft {
-  if (item.mode === 'equal') {
-    // "All Members" is ticked only when the owners are every current member,
-    // because a staged item stores the actual names.
-    const everyone = members.length > 0 && members.every((m) => item.owners.includes(m));
+  // An Equal Split item is read by its shape, so one with discounts and charges, which is stored
+  // as a Custom item, opens in Equal Split too (BR-ES26).
+  const equal = equalDraftFromItem(item, members);
+  if (item.mode === 'custom' && equal === null) {
+    // Everyone with an amount is picked, and "All Members" is ticked only when
+    // that is every current member, as it is for Equal Split.
+    const lines = linesFromItem(item, members);
+    const picked = Object.keys(lines);
+    const everyone = members.length > 0 && members.every((m) => picked.includes(m));
     return {
       ...EMPTY_DRAFT,
-      mode: 'equal',
+      mode: 'custom',
       name: item.name,
-      price: item.totalPrice.toFixed(2),
+      totalAmount: getItemTotal(item).toFixed(2),
       allSelected: everyone,
-      owners: everyone ? {} : Object.fromEntries(item.owners.map((o) => [o, true])),
+      owners: everyone ? {} : Object.fromEntries(picked.map((m) => [m, true])),
+      lines,
+      bill: billDraftFromItem(item, members),
+      // The box shows Entered until the user types in it, so Edit never opens on a mismatch.
+      totalFollows: true,
     };
   }
-  // Everyone with an amount is picked, and "All Members" is ticked only when
-  // that is every current member, as it is for Equal Split.
-  const lines = linesFromItem(item, members);
-  const picked = Object.keys(lines);
-  const everyone = members.length > 0 && members.every((m) => picked.includes(m));
+  // `equalDraftFromItem` is never null for an Equal item, and every other item has returned above.
+  const { price, owners, bill } = equal!;
+  // "All Members" is ticked only when the owners are every current member,
+  // because a staged item stores the actual names.
+  const everyone = members.length > 0 && members.every((m) => owners.includes(m));
   return {
     ...EMPTY_DRAFT,
-    mode: 'custom',
+    mode: 'equal',
     name: item.name,
-    totalAmount: getItemTotal(item).toFixed(2),
+    price,
     allSelected: everyone,
-    owners: everyone ? {} : Object.fromEntries(picked.map((m) => [m, true])),
-    lines,
-    bill: billDraftFromItem(item, members),
-    // The box shows Entered until the user types in it, so Edit never opens on a mismatch.
-    totalFollows: true,
+    owners: everyone ? {} : Object.fromEntries(owners.map((o) => [o, true])),
+    bill,
   };
 }
 
@@ -161,7 +170,7 @@ function stampFields(fields: Fields, members: string[], id: string): StagedItem 
   const name = draft.name.trim();
   const item: PurchaseItem =
     draft.mode === 'equal'
-      ? { id, mode: 'equal', name, totalPrice: num(draft.price), owners }
+      ? itemFromEqualDraft(id, name, num(draft.price), owners, draft.bill)
       : itemFromLines(id, name, owners, draft.lines, draft.bill);
   return {
     item,
@@ -251,13 +260,17 @@ export function PurchaseItemCard({
   // Set when an edit ends, so focus goes back to that row's Edit button rather
   // than being dropped on the page when its own button was the one disabled.
   const restoreFocusTo = useRef<string | null>(null);
-  // Set by the Equal Split hint's switch. Its button unmounts with Equal Split, so focus goes
-  // to the new discount's name box instead of being dropped on the page.
-  const focusDiscount = useRef(false);
 
   const selectedOwners = useMemo(
     () => (draft.allSelected ? members : members.filter((m) => draft.owners[m])),
     [draft.allSelected, draft.owners, members],
+  );
+
+  // What the Equal Split form comes to: each owner's final share, the figures and the hints
+  // (BR-ES4, BR-ES5, BR-ES15).
+  const equalView = useMemo(
+    () => readEqualDraft(num(draft.price), selectedOwners, draft.bill),
+    [draft.price, draft.bill, selectedOwners],
   );
 
   // What the typed receipt comes to: the own orders and the shared, discount and
@@ -312,8 +325,7 @@ export function PurchaseItemCard({
         return { ...d, owners, allSelected, lines, bill };
       }),
     // Typing, or clearing with the box's own button, ends the following.
-    setTotalAmount: (totalAmount) =>
-      setDraft((d) => ({ ...d, totalAmount, totalFollows: false })),
+    setTotalAmount: (totalAmount) => setDraft((d) => ({ ...d, totalAmount, totalFollows: false })),
     setLine: (member, index, patch) =>
       setDraft((d) => ({
         ...d,
@@ -352,26 +364,12 @@ export function PurchaseItemCard({
         const picked = d.allSelected ? members : members.filter((m) => d.owners[m]);
         return { ...d, bill: toggleRowMember(d.bill, section, index, member, picked) };
       }),
-    // The Equal Split hint's switch: like the mode toggle it keeps the name and who is in the
-    // item, but the price becomes one shared order rather than equal shares in each member's
-    // lines, and an empty discount is added for the user to fill (bill-ux-polish-2 item 5).
-    switchForDiscount: () => {
-      setDraft((d) => ({
-        ...EMPTY_DRAFT,
-        mode: 'custom',
-        name: d.name,
-        owners: d.owners,
-        allSelected: d.allSelected,
-        bill: billForOneDiscount(num(d.price)),
-      }));
-      dispatch({ type: 'clearValidation' });
-      focusDiscount.current = true;
-    },
   };
 
-  // The price the contributions have to cover. Custom Amounts uses what the
-  // member amounts add up to, never the Total Amount box, which is only a target.
-  const itemTotal = draft.mode === 'equal' ? num(draft.price) : enteredTotal;
+  // The price the contributions have to cover. Equal Split uses its price less the discounts and
+  // plus the charges; Custom Amounts uses what the member amounts add up to, never the Total
+  // Amount box, which is only a target.
+  const itemTotal = draft.mode === 'equal' ? equalView.total : enteredTotal;
   const typedContributions = useMemo(
     () => readContributions(contributions, members),
     [contributions, members],
@@ -381,7 +379,12 @@ export function PurchaseItemCard({
   const itemValid =
     draft.name.trim().length > 0 &&
     (draft.mode === 'equal'
-      ? num(draft.price) > 0 && selectedOwners.length > 0
+      ? num(draft.price) > 0 &&
+        selectedOwners.length > 0 &&
+        equalView.total > 0 &&
+        equalView.discountHint === null &&
+        equalView.chargeHint === null &&
+        equalView.floorHint === null
       : enteredTotal > 0 &&
         missingPrice === null &&
         billView.sharedHint === null &&
@@ -542,12 +545,6 @@ export function PurchaseItemCard({
     paidBy.write(keptPaidBy(pick.payorMode, pick.singlePayor));
   }, [paidBy, savedEdit, editing, payorMode, singlePayor]);
 
-  useEffect(() => {
-    if (draft.mode !== 'custom' || !focusDiscount.current) return;
-    focusDiscount.current = false;
-    document.getElementById('custom-discounts-1-name')?.focus();
-  }, [draft.mode]);
-
   const missing: MissingFlags = { items: staged.length === 0 };
 
   // Timed by an effect, so a newer click, an outcome or leaving the tab
@@ -638,9 +635,14 @@ export function PurchaseItemCard({
             ariaLabel="Item split mode"
             value={draft.mode}
             onChange={(mode) => {
-              // The name and who is in the item stay, whether or not an edit is
-              // open; the rest is specific to the mode being left (BR-CO4).
               setDraft((d) => {
+                // Pressing the mode already on screen changes nothing (D4): with rows carried
+                // across, a reset would turn a mis-tap into lost typing.
+                if (mode === d.mode) return d;
+                // The name and who is in the item stay, whether or not an edit is open. The
+                // price or lines are carried to the other mode, and so are the discount and
+                // charge rows (BR-ES20, BR-ES21).
+                const picked = d.allSelected ? members : members.filter((m) => d.owners[m]);
                 const keep = {
                   ...EMPTY_DRAFT,
                   mode,
@@ -648,17 +650,9 @@ export function PurchaseItemCard({
                   owners: d.owners,
                   allSelected: d.allSelected,
                 };
-                if (mode !== 'custom') return keep;
-                // Equal Split's price becomes Custom Amounts' total, shared out
-                // as each picked member's first line.
-                const price = num(d.price);
-                if (price <= 0) return keep;
-                const picked = d.allSelected ? members : members.filter((m) => d.owners[m]);
-                return {
-                  ...keep,
-                  totalAmount: price.toFixed(2),
-                  lines: linesFromEqualSplit(price, picked),
-                };
+                return mode === 'custom'
+                  ? { ...keep, ...customDraftFromEqual(num(d.price), picked, d.bill) }
+                  : { ...keep, ...equalDraftFromCustom(picked, d.lines, d.bill) };
               });
               dispatch({ type: 'clearValidation' });
             }}
@@ -680,6 +674,7 @@ export function PurchaseItemCard({
             remainder,
             missingPrice,
             bill: billView,
+            equal: equalView,
           }}
         />
 
