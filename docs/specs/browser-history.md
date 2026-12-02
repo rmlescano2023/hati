@@ -861,6 +861,11 @@ landed entry with it:
   "← History" push History again, and Back from it skips the deleted detail (stale) and now
   also the History entry that repeats it.
 
+- `skip` no longer sets `cur` (5.5 said it did). `cur` stays on the entry whose screen is on view
+  until a `show`, so an `undo` at the end of a skip chain, or a prompt, measures its way back to
+  that entry. Found by hand: with `cur` moved, the put-back returned to the skipped entry and left
+  a deleted session's address on screen.
+
 The tests are in `src/lib/historyNav.test.ts` (the new "only repeats the screen on view" group and
 `failedCreateBy`).
 
@@ -868,7 +873,8 @@ The tests are in `src/lib/historyNav.test.ts` (the new "only repeats the screen 
 that calls `onOpenChange(null, 'fix')` when the open card is settled and none of its payments is
 in flight, or is no longer in the list (Stop tracking), after the landing has run. `App` turns that
 into a replace with Collection and no card open: no new Back step, and nothing changes on screen,
-because the card is already gone. The rule is `openCardGone` in `src/lib/collection.ts`
+because the card is already gone. A payment's confirmation changes no state that effect watches, so the settled card is also
+handled in the existing `confirmedPaid` effect, where the confirmation is already seen. The rule is `openCardGone` in `src/lib/collection.ts`
 (tested in `collection.test.ts`). A settled card is not believed while a payment is in flight,
 for the reason `announcesSettled` gives: a refusal puts the card back and it must still be the
 open one. A Stop tracking that fails brings the card back closed, because it was optimistic.
