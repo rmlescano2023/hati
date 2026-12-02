@@ -1,6 +1,11 @@
+/* Baseline, not centre: "Back to Home" lines up with the title's first line (the name, or the
+   date when the session is unnamed), however many lines sit under it (the date, "Need help?").
+   Centring it on the whole stack put it lower than the title. A one-line title and Back still
+   look as they did, since centring and baseline agree there, and the pencil keeps centring on
+   --first-line inside the title block. */
 .bar {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 14px;
