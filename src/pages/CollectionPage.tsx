@@ -293,6 +293,9 @@ export function CollectionPage({
     setConfirmedPaid(null);
     if (!announcesSettled(isPaying(confirmedPaid), cards.get(confirmedPaid)?.bucket)) return;
     announceMove([confirmedPaid], lastLists.current);
+    // The settled card was the open one, so the address stops naming it. This is the moment the
+    // effect above can't see, because the payment's confirmation changes no state it watches.
+    if (confirmedPaid === openId) onOpenChange(null, 'fix');
     // eslint-disable-next-line react-hooks/exhaustive-deps -- announceMove reads the latest render's lists through refs.
   }, [confirmedPaid, cards, isPaying]);
   // Last, so the effects above read the sections as they were before this render.
