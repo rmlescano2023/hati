@@ -61,7 +61,9 @@ const kind = (cell: Cell, base: object) => includes(cell.raw, base);
 function cellsFor(memberCount: number, usable: number) {
   const members = membersOf(memberCount);
   const columns = computeColumnWidths(memberCount, usable);
-  const cells = textCells(TransactionTable({ group: groupOf(members), members, columns }));
+  const cells = textCells(
+    TransactionTable({ group: groupOf(members), members, columns, first: true }),
+  );
   return { cells, columns };
 }
 
@@ -146,15 +148,27 @@ describe('TransactionTable (T-PDF)', () => {
       };
     }
 
-    const render = (group: BreakdownGroup) =>
-      TransactionTable({ group, members: ['A'], columns: computeColumnWidths(1, 515.28) }) as Node;
+    const render = (group: BreakdownGroup, first = false) =>
+      TransactionTable({
+        group,
+        members: ['A'],
+        columns: computeColumnWidths(1, 515.28),
+        first,
+      }) as Node;
+
+    /** The wrapper's three children: the lead element, the anchor and the group. */
+    function partsOf(group: BreakdownGroup, first = false) {
+      const [wrapper] = Children.toArray(render(group, first).props.children) as Node[];
+      const [lead, anchor, table] = Children.toArray(wrapper.props.children) as Node[];
+      return { wrapper, lead, anchor, group: table };
+    }
 
     /** Every View carrying a `minPresenceAhead` above zero, in document order. */
     const presenceViews = (node: Node) =>
       elementsOf(node, View).filter((el) => Number(el.props.minPresenceAhead) > 0);
 
     it('puts the anchor beside the group, so a break moves the whole group', () => {
-      const [anchor, group] = Children.toArray(render(lastItemGroup(0)).props.children) as Node[];
+      const { anchor, group } = partsOf(lastItemGroup(0));
       expect(anchor.props.style).toBe(styles.groupAnchor);
       expect(anchor.props.minPresenceAhead).toBeGreaterThan(0);
       expect(group.props.style).toBe(styles.tableGroup);
@@ -165,8 +179,39 @@ describe('TransactionTable (T-PDF)', () => {
       expect(presenceViews(group)).not.toContain(anchor);
     });
 
+    it('holds the lead element, the anchor and the group in one wrapper', () => {
+      // The wrapper is the only child at page level and carries no style or
+      // presence; the anchor's presence is capped by this group's own end.
+      const children = Children.toArray(render(lastItemGroup(0)).props.children) as Node[];
+      expect(children).toHaveLength(1);
+      const { wrapper, lead, anchor, group } = partsOf(lastItemGroup(0));
+      expect(wrapper.props.style).toBeUndefined();
+      expect(wrapper.props.minPresenceAhead).toBeUndefined();
+      expect(Children.count(wrapper.props.children)).toBe(3);
+      expect(lead.props.minPresenceAhead).toBeUndefined();
+      expect(anchor.props.minPresenceAhead).toBeGreaterThan(0);
+      expect(group.props.style).toBe(styles.tableGroup);
+    });
+
+    it('spaces groups with padding on a spacer, and leaves the first group without one', () => {
+      // Padding, not height or margin: react-pdf zeroes padding on the part of a
+      // node that continues on the next page, so a spacer cut by the page foot
+      // leaves nothing at the top of the next page.
+      expect(styles.groupGap.paddingTop).toBeGreaterThan(0);
+      expect(styles.groupGap).not.toHaveProperty('height');
+      expect(styles.groupGap).not.toHaveProperty('marginTop');
+      expect(styles.groupGap).not.toHaveProperty('marginBottom');
+      expect(partsOf(lastItemGroup(0), false).lead.props.style).toBe(styles.groupGap);
+      expect(partsOf(lastItemGroup(0), true).lead.props.style).toBe(styles.groupAnchor);
+    });
+
+    it('puts no margin on the group, so its trailing margin cannot move it', () => {
+      expect(styles.tableGroup).not.toHaveProperty('marginBottom');
+      expect(styles.tableGroup).not.toHaveProperty('marginTop');
+    });
+
     it('carries no presence on the group title', () => {
-      const [, group] = Children.toArray(render(lastItemGroup(0)).props.children) as Node[];
+      const { group } = partsOf(lastItemGroup(0));
       const title = elementsOf(group.props.children, View).find(
         (el) => el.props.style === styles.groupHeader,
       );
@@ -179,7 +224,7 @@ describe('TransactionTable (T-PDF)', () => {
       ['one receipt line', 1, 'the wrapper holding the row and its line'],
       ['two or more receipt lines', 3, 'its last line'],
     ])('keeps the Total with the last row, for %s (%s)', (_label, lineCount) => {
-      const [, group] = Children.toArray(render(lastItemGroup(lineCount)).props.children) as Node[];
+      const { group } = partsOf(lastItemGroup(lineCount));
       const asked = presenceViews(group);
       // Exactly one element asks, and it is larger than the Total row's own height.
       expect(asked).toHaveLength(1);
@@ -197,7 +242,7 @@ describe('TransactionTable (T-PDF)', () => {
     it('never gives another row a presence of undefined', () => {
       // react-pdf reads the prop whenever the key exists, so undefined becomes NaN.
       for (const n of [0, 1, 3]) {
-        const [, group] = Children.toArray(render(lastItemGroup(n)).props.children) as Node[];
+        const { group } = partsOf(lastItemGroup(n));
         for (const el of elementsOf(group.props.children, View)) {
           if ('minPresenceAhead' in el.props) {
             expect(el.props.minPresenceAhead).not.toBeUndefined();
