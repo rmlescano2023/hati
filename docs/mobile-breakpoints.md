@@ -8,16 +8,24 @@ support, and a CSS variable cannot be used in a `@media` condition.
 
 Shell and touch-level changes:
 
-- `layout/NavTabs.module.css`: `.nav` becomes a floating pill tab bar. It is
-  repositioned, never duplicated, so the `data-tour` buttons inside it stay the
-  single mounted targets the onboarding tour uses. Covers `NavTabs` and
-  `SessionTabs`, which share the file.
-- `layout/PageShell.module.css`: bottom padding that clears the tab bar.
+- `layout/NavTabs.module.css`: the tab bars are 60px floating pills, icons over
+  labels: `NavTabs`' `.bar` (full width, with New) and `SessionTabs`'
+  `.rowCentered` row (centred). They are repositioned, never duplicated, so the
+  `data-tour` buttons stay the single mounted targets the onboarding tour uses.
+  Scrolling down collapses either bar into one round Hati button
+  (`layout/NavLogoButton`, driven by `hooks/useCollapsingNav.ts`). The bar's
+  `::before` surface shrinks to a 60px circle while its contents fade. It
+  expands at the top of the page or on a tap of the button. The tour, a guide's
+  practice and New's menu keep the bar expanded.
+- `layout/PageShell.module.css`: bottom padding that clears the expanded bar
+  (its top, 76px, plus 16px). It is the same in both states, so a collapse never
+  changes the page's height.
+- `layout/PlusMenu.module.css`: New's menu sits 8px above the bar's top.
 - `shared/Button` (38px), `ModeToggle` (34px options, ~42px overall),
   `OwnerPill` (38px), `EditableCell` (44px): minimum touch-target heights.
 - `home/DevToolsLauncher.module.css`: dev builds only. The floating dev panel's
-  `max-height` leaves 84px, plus the bottom safe-area inset, clear above and
-  below it, so it never reaches the nav pill or the New Session button.
+  `max-height` leaves 84px (16px gap, the 60px bar and 8px), plus the bottom
+  safe-area inset, clear above and below it, so it never reaches the nav pill.
 - `breakdown/BreakdownTable`, `summary/OwedMatrix`: looser cell padding for the
   taller inputs, and iOS momentum scrolling. The horizontal scroll is kept on
   purpose.
