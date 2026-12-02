@@ -144,7 +144,7 @@ export function MemberList({ staged, savedEdit, onClearAll, onHelp }: Props) {
 
       {members.length === 0 ? (
         <>
-          <p className={styles.hint}>No members yet. Add some above.</p>
+          <p className={styles.hint}>No members yet.</p>
           {/* A first-time user in an empty session is the one most likely to want the guide, and
               the "Need help?" link in the header is easy to miss. */}
           {onHelp && (

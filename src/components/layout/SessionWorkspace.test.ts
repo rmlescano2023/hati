@@ -156,7 +156,7 @@ describe('the empty-session hint in Group Members', () => {
 
   it('offers the guide under the empty state', () => {
     const markup = render(empty, noop);
-    expect(markup).toContain('No members yet. Add some above.');
+    expect(markup).toContain('No members yet.');
     expect(markup).toContain('New to Hati?');
     expect(markup).toContain('See how to log expenses');
   });
