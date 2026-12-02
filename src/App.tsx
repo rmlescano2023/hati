@@ -37,7 +37,7 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
-import { releaseBy } from './lib/historyNav';
+import { decidePop, releaseBy } from './lib/historyNav';
 import {
   entryFor,
   parsePath,
@@ -252,12 +252,14 @@ export default function App() {
     unsavedRef.current = note;
     setUnsavedNote(note);
   }, []);
-  /** A tutorial waiting on the "Leave without saving?" answer. */
-  const [pendingTutorial, setPendingTutorial] = useState<{
-    tutorial: Tutorial;
-    via: 'help' | 'menu';
-    mark: boolean;
-  } | null>(null);
+  /** What waits on the "Leave without saving?" answer: a tutorial, or a Back or Forward. */
+  const [pendingLeave, setPendingLeave] = useState<
+    | { kind: 'tutorial'; tutorial: Tutorial; via: 'help' | 'menu'; mark: boolean }
+    | { kind: 'history'; delta: number }
+    | null
+  >(null);
+  /** Set once the answer to a Back or Forward is Discard, so the move that follows isn't asked again. */
+  const bypass = useRef(false);
   /** Set when a guide that started from "?" ends, so focus goes back to it. */
   const focusHelp = useRef(false);
   /**
@@ -351,8 +353,7 @@ export default function App() {
           : null,
     seen: guideSeen,
     prompted: promptShowing || promptedVisit === visit.n,
-    dialogOpen:
-      profileOpen || tutorialsOpen || naming || pendingTutorial !== null || offer !== null,
+    dialogOpen: profileOpen || tutorialsOpen || naming || pendingLeave !== null || offer !== null,
     unsaved: unsavedNote !== null || unsavedVisit === visit.n,
     collectionClear,
   });
@@ -515,7 +516,7 @@ export default function App() {
    */
   const startTutorial = (tutorial: Tutorial, via: 'help' | 'menu', mark = true) => {
     if (screen.kind === 'session' && unsavedNote !== null) {
-      setPendingTutorial({ tutorial, via, mark });
+      setPendingLeave({ kind: 'tutorial', tutorial, via, mark });
     } else launch(tutorial, via, mark);
   };
 
@@ -755,6 +756,93 @@ export default function App() {
     </>
   );
 
+  /**
+   * Back and Forward. The decision is one pure function; this applies it. It's a ref assigned
+   * while rendering so the one listener always sees the latest state.
+   */
+  const onPop = useRef<(event: PopStateEvent) => void>(() => {});
+  onPop.current = (event) => {
+    const real = realOf(screenRef.current);
+    const o = owned.current;
+    // Where a tutorial ends if the browser ends it: Home for the tour, the origin for a guide.
+    const endScreen: RealScreen =
+      o?.owner === 'guide' && screen.kind === 'practice'
+        ? guideEnd(screen, 'origin').end
+        : { kind: 'home' };
+    const decision = decidePop({
+      entry: readEntry(event.state),
+      path: window.location.pathname,
+      cur: cur.current,
+      top: top.current,
+      expecting: expecting.current?.idx ?? null,
+      leaveOpen: pendingLeave !== null,
+      unsaved: unsavedRef.current !== null && !bypass.current,
+      dialogOpen: document.querySelector('dialog[open]') !== null,
+      owned: o ? { idx: o.idx, endPath: screenToPath(endScreen) } : null,
+      shownPath: screenToPath(real),
+      loaded: sync.loaded,
+      statusOf: (id) => sessions.find((s) => s.id === id)?.status,
+    });
+    // A traversal the user overtook is no longer waited for.
+    const waited = expecting.current;
+    if (decision.type !== 'arrived') expecting.current = null;
+    switch (decision.type) {
+      case 'arrived':
+        expecting.current = null;
+        if (waited) {
+          cur.current = waited.idx;
+          if (waited.then) writeEntry(waited.then, waited.idx, 'replace');
+        }
+        break;
+      case 'none':
+        break;
+      case 'undo':
+        expecting.current = { idx: cur.current, then: null };
+        window.history.go(decision.delta);
+        break;
+      case 'ask':
+        expecting.current = { idx: cur.current, then: null };
+        window.history.go(decision.delta);
+        setPendingLeave({ kind: 'history', delta: decision.target });
+        break;
+      case 'endTutorial': {
+        owned.current = null;
+        if (o?.owner === 'guide') endGuide('origin');
+        else endTour(false);
+        if (decision.accept) {
+          cur.current = decision.landed;
+          top.current = Math.max(top.current, decision.landed);
+          window.scrollTo(0, 0);
+        } else if (o) {
+          // Back to the tutorial's own entry, which becomes the end screen once it is there.
+          expecting.current = { idx: o.idx, then: endScreen };
+          window.history.go(o.idx - decision.landed);
+        }
+        break;
+      }
+      case 'skip':
+        cur.current = decision.landed;
+        top.current = Math.max(top.current, decision.landed);
+        window.history.go(decision.step);
+        break;
+      case 'show':
+        cur.current = decision.landed;
+        top.current = Math.max(top.current, decision.landed);
+        screenRef.current = decision.screen;
+        setScreen(decision.screen);
+        setPlusMenu(null);
+        window.scrollTo(0, 0);
+        bypass.current = false;
+        if (decision.write) writeEntry(decision.screen, decision.landed, 'replace');
+        break;
+    }
+  };
+  useEffect(() => {
+    const listener = (event: PopStateEvent) => onPop.current(event);
+    window.addEventListener('popstate', listener);
+    return () => window.removeEventListener('popstate', listener);
+  }, []);
+
   // Whether a load has ever landed. Set while rendering rather than in an
   // effect, so the render that follows the first load already knows.
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -923,19 +1011,29 @@ export default function App() {
         />
       )}
       <ConfirmDialog
-        open={pendingTutorial !== null}
+        open={pendingLeave !== null}
         title="Leave without saving?"
         message={unsavedNote ?? ''}
         confirmLabel="Discard and leave"
         cancelLabel="Stay"
         destructive
-        onCancel={() => setPendingTutorial(null)}
+        // For a Back or Forward the address was already put back, so staying leaves the work as it
+        // was (AC-BH9.2).
+        onCancel={() => setPendingLeave(null)}
         onConfirm={() => {
-          // Launching replaces the workspace, which drops the staged items or ends the
-          // saved-item edit with the saved item unchanged, as leaving does today.
-          const pending = pendingTutorial;
-          setPendingTutorial(null);
-          if (pending) launch(pending.tutorial, pending.via, pending.mark);
+          const pending = pendingLeave;
+          setPendingLeave(null);
+          if (pending === null) return;
+          if (pending.kind === 'tutorial') {
+            // Launching replaces the workspace, which drops the staged items or ends the
+            // saved-item edit with the saved item unchanged, as leaving does today.
+            launch(pending.tutorial, pending.via, pending.mark);
+          } else {
+            // The move goes ahead as a traversal, so the Forward stack is kept. Showing the new
+            // screen unmounts Expenses, which drops the work as leaving does today (AC-BH9.3).
+            bypass.current = true;
+            window.history.go(pending.delta);
+          }
         }}
       />
       {/* Failures stay in the store, so they show as soon as the guide ends (BR-TG25). */}
