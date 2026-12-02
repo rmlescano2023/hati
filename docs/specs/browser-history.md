@@ -815,7 +815,6 @@ under `npm run dev:full` at desktop and phone width. M19 and M20 follow on sit.
 | Chrome skips entries pushed without a user action (AB-R4) | Every push follows a click, except one rare case accepted in 5.3. Programmatic moves replace. |
 | Collection remounting and losing a refused form (AB-R5) | The `collectionMount` key; M8; a unit test that the page is controlled. |
 | Not-found flashing during or after a failed first load (AB-R6) | `waiting` gate and `settling`; M12. |
-| The address names a card that left Collection while open on screen (a payment settles it, or "Stop tracking" from the card) | Accepted. The open card is unchanged from today. The address corrects on the next Back/Forward (BR-BH9) or refresh (the load rule: History detail, or `/collection`). |
 | Entries Hati didn't write that sit above the current one (a hash typed into the address bar) are numbered as if below | Accepted (1.1). The screen is still the path's, and the worst case is a skip direction that's wrong once. |
 | Desktop Back with a dialog open on Expenses with unsaved work does nothing | Deliberate (5.5 rule 5): the work is kept and dialogs never stack. |
 
@@ -837,3 +836,39 @@ owner decision:
    the tutorial ends where it started, or replaced otherwise. That includes "Back to Home" from a
    guide started on Home, where the brief said replace. It avoids two identical Home entries, and
    makes a later Forward skip a used-up tutorial entry instead of showing the same screen again.
+
+## 13. Addendum, 2026-12-03: two fixes after the tester's review
+
+Both are owner-approved and change nothing else. Session ids stay in the address as they are.
+
+**A. No dead Back or Forward presses.** A press never lands on a screen identical to the one it
+left (same `storedScreen`, so transient fields such as `arrival` and `restored` don't count).
+`decidePop` takes the real screen on view as `shown` (it replaces `shownPath`) and compares each
+landed entry with it:
+
+- A stale entry or an entry that only repeats `shown` is skipped in the same direction while
+  there's somewhere to skip to (`step < 0 ? L > 0 : L < top`). This covers Home → Home and
+  History → History after skipping a deleted session's entries.
+- With nothing left to skip to, going back shows the entry as before (idx 0 is the way out of
+  Hati). Going forward at the end of the stack the browser is put back with `undo`, so Forward
+  never lands on a copy of the screen it left. This also covers a used-up tutorial entry left
+  ahead (rule 7's end-of-stack case, 5.6) and the entry a failed create leaves.
+- A create that fails from Home no longer replaces the session's entry with a second Home. The
+  entry becomes Home and App goes back to the Home entry under it (`failedCreateBy` in
+  `historyNav.ts`), with `expecting` set so the pop is recognised. From any other screen it is
+  still a replace with Home, as in 5.3 row 4.
+- "← History" after a deleted detail needed no change of its own: History, detail, delete and
+  "← History" push History again, and Back from it skips the deleted detail (stale) and now
+  also the History entry that repeats it.
+
+The tests are in `src/lib/historyNav.test.ts` (the new "only repeats the screen on view" group and
+`failedCreateBy`).
+
+**B. The address follows a card that leaves Collection while open.** `CollectionPage` has an effect
+that calls `onOpenChange(null, 'fix')` when the open card is settled and none of its payments is
+in flight, or is no longer in the list (Stop tracking), after the landing has run. `App` turns that
+into a replace with Collection and no card open: no new Back step, and nothing changes on screen,
+because the card is already gone. The rule is `openCardGone` in `src/lib/collection.ts`
+(tested in `collection.test.ts`). A settled card is not believed while a payment is in flight,
+for the reason `announcesSettled` gives: a refusal puts the card back and it must still be the
+open one. A Stop tracking that fails brings the card back closed, because it was optimistic.
