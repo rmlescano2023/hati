@@ -109,6 +109,29 @@ select {
   cursor: pointer;
 }
 
+/* iOS Safari (and every iPhone browser, which all run WebKit) zooms the page when a field
+   with text under 16px gets focus, and leaves it zoomed. Phones therefore get 16px in every
+   field that takes typing, while desktop keeps its 13px. The viewport meta stays as it is, so
+   pinch-to-zoom still works. !important because this is a guard that has to hold over any
+   component's own field rule, whatever its specificity or load order; the date overlay text
+   in PurchaseDetailsFields matches it by hand, as it is not a field. Checkboxes and radios
+   are left out: they take no text, so they never trigger the zoom. */
+@media (max-width: 640px) {
+  input:not([type]),
+  input[type='text'],
+  input[type='number'],
+  input[type='date'],
+  input[type='search'],
+  input[type='email'],
+  input[type='tel'],
+  input[type='url'],
+  input[type='password'],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 button {
   font-family: var(--font);
 }
