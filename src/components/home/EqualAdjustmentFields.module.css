@@ -1,0 +1,31 @@
+.shares {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+/* One entry per owner, wrapping onto as many lines as the names need (BR-ES17). */
+.shareList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.share {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shareValue {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.shareValue.negative {
+  color: var(--warn-text);
+}

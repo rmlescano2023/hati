@@ -1,84 +1,54 @@
-import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
+import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { EqualSplitFields } from './EqualSplitFields';
 
 const noop = () => {};
-const HINT = 'Need a discount for one person? Switch to Custom Amounts and add a shared item.';
 
-const propsFor = (members: string[], selectedCount: number, onSwitchForDiscount = noop) => ({
-  members,
-  price: '',
-  owners: {},
-  allSelected: false,
-  onToggleAll: noop,
-  onToggleOwner: noop,
-  selectedCount,
-  onSwitchForDiscount,
-});
-
-const render = (members: string[], selectedCount: number) =>
-  renderToStaticMarkup(createElement(EqualSplitFields, propsFor(members, selectedCount)));
-
-/** The first element in the tree whose className contains `wanted`. */
-function findByClass(
-  node: ReactNode,
-  wanted: string,
-): ReactElement<{ onClick?: () => void }> | null {
-  if (Array.isArray(node)) {
-    for (const n of node) {
-      const found = findByClass(n, wanted);
-      if (found) return found;
-    }
-    return null;
-  }
-  if (!isValidElement(node)) return null;
-  const el = node as ReactElement<{
-    className?: string;
-    children?: ReactNode;
-    onClick?: () => void;
-  }>;
-  if (el.props.className?.includes(wanted)) return el;
-  return findByClass(el.props.children, wanted);
-}
+const render = (members: string[], selectedCount: number, price = '', adjusted = false) =>
+  renderToStaticMarkup(
+    createElement(EqualSplitFields, {
+      members,
+      price,
+      owners: {},
+      allSelected: false,
+      onToggleAll: noop,
+      onToggleOwner: noop,
+      selectedCount,
+      adjusted,
+    }),
+  );
 
 const stripTags = (html: string) => html.replace(/<[^>]+>/g, '');
 
-describe('Equal Split hint toward Custom Amounts (item 8)', () => {
-  it('shows once at least one member is picked', () => {
-    expect(stripTags(render(['Ana', 'Ben'], 1))).toContain(HINT);
-    expect(stripTags(render(['Ana', 'Ben'], 2))).toContain(HINT);
+describe('Equal Split no longer hints at Custom Amounts (BR-ES14)', () => {
+  it('has no hint with none, one or two members picked', () => {
+    for (const picked of [0, 1, 2]) {
+      const text = stripTags(render(['Ana', 'Ben'], picked));
+      expect(text).not.toContain('Need a discount');
+      expect(text).not.toContain('Custom Amounts');
+    }
   });
 
-  it('is absent while nobody is picked', () => {
-    expect(stripTags(render(['Ana', 'Ben'], 0))).not.toContain(HINT);
+  it('holds no button at all: the owners grid is checkboxes', () => {
+    const html = render(['Ana', 'Ben'], 2);
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain('link-action');
   });
 
   it('leaves only "Add group members first." when there are no members', () => {
     const html = render([], 0);
     expect(html).toContain('Add group members first.');
-    expect(stripTags(html)).not.toContain(HINT);
+    expect(html).not.toContain('<button');
   });
 });
 
-describe('Equal Split hint button (bill-ux-polish-2 item 5)', () => {
-  const LABEL = 'Switch to Custom Amounts and add a shared item.';
-
-  it('is a link-styled button named by its visible text', () => {
-    const html = render(['Ana', 'Ben'], 1);
-    const button = html.match(/<button[^>]*>.*?<\/button>/)?.[0] ?? '';
-    expect(button).toContain('type="button"');
-    expect(button).toContain('link-action');
-    expect(button).not.toContain('aria-label');
-    expect(stripTags(button)).toBe(LABEL);
+describe('Equal Split "(₱X each)" (BR-ES17, AC-ES3.1, AC-ES3.2)', () => {
+  it('shows with a price, while nothing is adjusted', () => {
+    expect(stripTags(render(['Ana', 'Ben'], 2, '300'))).toContain('(₱150.00 each)');
   });
 
-  it('calls onSwitchForDiscount when pressed', () => {
-    const spy = vi.fn();
-    const tree = EqualSplitFields(propsFor(['Ana', 'Ben'], 1, spy));
-    const button = findByClass(tree, 'link-action');
-    expect(button).not.toBeNull();
-    button?.props.onClick?.();
-    expect(spy).toHaveBeenCalledTimes(1);
+  it('goes while a discount or charge is priced', () => {
+    expect(stripTags(render(['Ana', 'Ben'], 2, '300', true))).not.toContain('each');
   });
 });

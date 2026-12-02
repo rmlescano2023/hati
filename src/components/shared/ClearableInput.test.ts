@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { ItemModeFields } from '../home/ItemModeFields';
 import { PayorModeFields } from '../home/PayorModeFields';
 import { ClearableInput } from './ClearableInput';
-import { EMPTY_BILL_DRAFT, readBillDraft } from '../../lib/orderLines';
+import { EMPTY_BILL_DRAFT, readBillDraft, readEqualDraft } from '../../lib/orderLines';
 
 const render = (props: Partial<Parameters<typeof ClearableInput>[0]> = {}) =>
   renderToStaticMarkup(
@@ -90,7 +90,6 @@ const handlers = {
   removeBillRow: () => {},
   toggleRowEveryone: () => {},
   toggleRowMember: () => {},
-  switchForDiscount: () => {},
 };
 const derived = {
   picked: [],
@@ -99,6 +98,7 @@ const derived = {
   remainder: 0,
   missingPrice: null,
   bill: readBillDraft([], {}, EMPTY_BILL_DRAFT),
+  equal: readEqualDraft(0, [], EMPTY_BILL_DRAFT),
 };
 
 describe('ClearableInput in the Expenses form', () => {

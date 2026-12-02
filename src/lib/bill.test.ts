@@ -4,11 +4,21 @@ import {
   billLineParts,
   billMatches,
   billMembers,
+  equalSplitOf,
   receiptPillText,
   receiptRowLabel,
   receiptRows,
 } from './bill';
-import { exampleA, exampleB, exampleD1, exampleE } from './billExamples';
+import {
+  equalExampleA,
+  equalExampleB,
+  equalExampleD,
+  exampleA,
+  exampleB,
+  exampleD1,
+  exampleE,
+  oldHintItem,
+} from './billExamples';
 import { sumMoney } from './money';
 import type { BillLine, CustomAmountItem, EqualSplitItem } from '../types';
 
@@ -412,5 +422,145 @@ describe('receiptRowLabel and receiptPillText (B-10)', () => {
       const item = itemOf(17, [charge(170, 'VAT')]);
       expect(receiptPillText(rowOf(item, 17), 17)).toBe('VAT ₱170.00 · split 17 ways');
     });
+  });
+});
+
+describe('equalSplitOf (BR-ES7)', () => {
+  const plain: EqualSplitItem = {
+    id: 'e',
+    mode: 'equal',
+    name: 'Set meal',
+    totalPrice: 3000,
+    owners: ['Ana', 'Ben'],
+  };
+  /** ES-A with its bill changed by `change`, `amounts` kept. */
+  const withBill = (change: (bill: BillLine[]) => BillLine[], item = equalExampleA()) => ({
+    ...item,
+    bill: change(billOf(item)),
+  });
+
+  it('reads a plain Equal item as itself, with no adjustments', () => {
+    expect(equalSplitOf(plain)).toEqual({ price: 3000, owners: ['Ana', 'Ben'], adjustments: [] });
+  });
+
+  it('reads ES-A: the base line is the price, the rest are adjustments', () => {
+    expect(equalSplitOf(equalExampleA())).toEqual({
+      price: 3000,
+      owners: ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay'],
+      adjustments: [
+        { kind: 'discount', members: ['Ana'], name: 'PWD', amount: 300 },
+        { kind: 'charge', name: 'Service charge', amount: 300 },
+      ],
+    });
+  });
+
+  it('reads ES-B, the old hint item, and a base-only bill', () => {
+    expect(equalSplitOf(equalExampleB())?.adjustments).toHaveLength(2);
+    expect(equalSplitOf(oldHintItem())).toMatchObject({
+      price: 1000,
+      owners: ['Ana', 'Ben', 'Cy'],
+    });
+    const baseOnly = withBill((b) => b.slice(0, 1));
+    expect(equalSplitOf(baseOnly)).toMatchObject({ price: 3000, adjustments: [] });
+  });
+
+  it('is null for a named base line', () => {
+    expect(
+      equalSplitOf(withBill((b) => [{ ...b[0], name: 'Gyoza' } as BillLine, ...b.slice(1)])),
+    ).toBeNull();
+  });
+
+  it('is null with an order line anywhere', () => {
+    const order: BillLine = { kind: 'order', member: 'Ana', name: '', amount: 5 };
+    expect(equalSplitOf(withBill((b) => [...b, order]))).toBeNull();
+    expect(equalSplitOf(withBill((b) => [order, ...b]))).toBeNull();
+  });
+
+  it('is null with a second shared line, or a shared line that is not first', () => {
+    const extra = shared(['Ana'], 10);
+    expect(equalSplitOf(withBill((b) => [...b, extra]))).toBeNull();
+    expect(equalSplitOf(withBill((b) => [b[1], b[0], b[2]]))).toBeNull();
+  });
+
+  it('is null when the base members are not exactly the keys of amounts', () => {
+    const base = (members: string[]) => (b: BillLine[]) => [
+      { ...b[0], members } as BillLine,
+      ...b.slice(1),
+    ];
+    expect(equalSplitOf(withBill(base(['Ana', 'Ben', 'Cy', 'Dan', 'Eve'])))).toBeNull();
+    expect(
+      equalSplitOf(withBill(base(['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay', 'Gus']))),
+    ).toBeNull();
+    expect(equalSplitOf(withBill(base(['Ana', 'Ana', 'Cy', 'Dan', 'Eve', 'Fay'])))).toBeNull();
+  });
+
+  it('is null for lines items, amounts-only items and an empty bill', () => {
+    expect(
+      equalSplitOf({
+        id: 'c',
+        mode: 'custom',
+        name: 'x',
+        amounts: { Ana: 5 },
+        lines: [{ member: 'Ana', name: 'Sisig', amount: 5 }],
+      }),
+    ).toBeNull();
+    expect(equalSplitOf({ id: 'c', mode: 'custom', name: 'x', amounts: { Ana: 5 } })).toBeNull();
+    expect(
+      equalSplitOf({ id: 'c', mode: 'custom', name: 'x', amounts: { Ana: 5 }, bill: [] }),
+    ).toBeNull();
+    expect(equalSplitOf(exampleA())).toBeNull();
+  });
+
+  it('reads a member called constructor by own keys only', () => {
+    const owners = ['constructor', 'Ana'];
+    const bill: BillLine[] = [{ kind: 'shared', members: owners, name: '', amount: 10 }, charge(2)];
+    const amounts = billAmounts(bill, owners);
+    expect(equalSplitOf({ id: 'c', mode: 'custom', name: 'x', amounts, bill })).not.toBeNull();
+    // `toString` is inherited by every object, so it is not a key of amounts.
+    const inherited = {
+      id: 'c',
+      mode: 'custom',
+      name: 'x',
+      amounts: { Ana: 5, Ben: 5 },
+      bill: [shared(['Ana', 'toString'], 10, '')],
+    } as CustomAmountItem;
+    expect(equalSplitOf(inherited)).toBeNull();
+  });
+});
+
+describe('the base line in receiptRows and receiptRowLabel (BR-ES22)', () => {
+  it('marks the base line of ES-A, and only that row, with the parts of 6.5', () => {
+    const rows = receiptRows(equalExampleA())!;
+    expect(rows).toHaveLength(3);
+    expect(rows.map((r) => r.base)).toEqual([true, undefined, undefined]);
+    expect(rows[0].amount).toBe(3000);
+    expect(rows[0].parts.get('Ana')).toBe(500);
+    expect([...rows[1].parts]).toEqual([['Ana', -300]]);
+    expect(rows[2].parts.get('Fay')).toBe(50);
+  });
+
+  it('gives a base-only bill no rows (D3)', () => {
+    const item = { ...equalExampleA(), bill: billOf(equalExampleA()).slice(0, 1) };
+    expect(receiptRows(item)).toBeNull();
+  });
+
+  it('labels the base row "Subtotal" in the fallback style', () => {
+    expect(receiptRowLabel(receiptRows(equalExampleA())![0])).toEqual({
+      text: 'Subtotal',
+      fallback: true,
+    });
+  });
+
+  it('keeps "Shared item" for a shared row that is not an Equal Split base', () => {
+    const row = receiptRows({
+      ...exampleA(),
+      bill: billOf(exampleA()).map((l) => (l.kind === 'shared' ? { ...l, name: '' } : l)),
+    })![2];
+    expect(row.base).toBeUndefined();
+    expect(receiptRowLabel(row)).toEqual({ text: 'Shared item', fallback: true });
+  });
+
+  it('keeps ES-D reading as Equal Split with one discount', () => {
+    expect(equalSplitOf(equalExampleD())?.adjustments).toHaveLength(1);
   });
 });

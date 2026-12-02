@@ -32,9 +32,32 @@
   cursor: pointer;
   color: var(--text2);
   border-radius: var(--radius-sm);
-  transition: all 0.15s;
+  transition:
+    color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s;
   letter-spacing: 0.01em;
   white-space: nowrap;
+}
+
+/* A tab is always as wide as its label at the active weight, so selecting it makes it bolder
+   without making it wider, and its neighbours stay where they are. The hidden copy of the label
+   reserves that width: no height, not drawn, and out of the accessibility tree, so a screen
+   reader reads the label once. */
+.tabLabel {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tabLabel::after {
+  content: attr(data-label);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+  user-select: none;
+  font-weight: 500;
 }
 
 .tab:hover:not(.active) {
@@ -315,6 +338,11 @@
     flex: none;
     width: 24px;
     height: 24px;
+  }
+
+  /* The phone's active tab is 600, so that is the width the label reserves. */
+  .bar .tabLabel::after {
+    font-weight: 600;
   }
 
   .bar .tabLabel,

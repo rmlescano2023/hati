@@ -22,7 +22,8 @@ import {
   getRawOwedMatrix,
   groupRecordsForBreakdown,
 } from './calculations';
-import { exampleB, exampleD1 } from './billExamples';
+import { equalExampleA, equalExampleD, exampleB, exampleD1 } from './billExamples';
+import { readEqualDraft, EMPTY_BILL_DRAFT, addBillRow, setBillRow } from './orderLines';
 import type {
   CustomAmountItem,
   EqualSplitItem,
@@ -934,5 +935,53 @@ describe('leaveMessage', () => {
   it('names the saved item being edited', () => {
     const ref = { recordId: 'r', itemId: 'i', name: 'Taxi' };
     expect(leaveMessage(ref, 0)).toBe("Your changes to Taxi aren't saved.");
+  });
+});
+
+describe('staged Equal Split items with adjustments (AC-ES4.2 to AC-ES4.4, AC-ES9.3)', () => {
+  const owners = ['Ana', 'Ben', 'Cy'];
+  const withDiscount = (amount: string, charge?: string) => {
+    let bill = setBillRow(addBillRow(EMPTY_BILL_DRAFT, 'discounts'), 'discounts', 0, { amount });
+    if (charge) bill = setBillRow(addBillRow(bill, 'charges'), 'charges', 0, { amount: charge });
+    return bill;
+  };
+  const pay = (...amounts: number[]): PayorContribution[] =>
+    amounts.map((amount, i) => ({ member: `P${i}`, amount }));
+
+  it('matches Multiple Payors against the net total', () => {
+    const net = readEqualDraft(3000, owners, withDiscount('300')).total;
+    expect(net).toBe(2700);
+    expect(contributionsMatch(pay(1350, 1350), net)).toBe(true);
+    expect(contributionsMatch(pay(3000), net)).toBe(false);
+  });
+
+  it('stops matching once a 300.00 charge brings the total back to 3,000.00', () => {
+    const net = readEqualDraft(3000, owners, withDiscount('300', '300')).total;
+    expect(net).toBe(3000);
+    expect(contributionsMatch(pay(1350, 1350), net)).toBe(false);
+  });
+
+  it('takes Ana out of a staged ES-D and leaves a plain Equal item for Ben (ES-F3)', () => {
+    const [kept] = purgeMemberFromStaged(
+      [stagedSingle('2026-12-02', 'Ben', equalExampleD())],
+      'Ana',
+    );
+    expect(kept.item).toEqual({
+      id: 'item_es_d',
+      mode: 'equal',
+      name: 'Pasta',
+      totalPrice: 300,
+      owners: ['Ben'],
+    });
+  });
+
+  it('files One Payor Ana at the net total, and loads it back as the same amount', () => {
+    const staged = stagedSingle('2026-12-02', 'Ana', equalExampleA({ charge: false }));
+    const [record] = buildRecords([staged]);
+    expect(record.payors).toEqual([{ member: 'Ana', amount: 2700 }]);
+    const saved = toRecords([record])[0];
+    expect(stagedFromSaved(saved, saved.items[0]).payors).toEqual([
+      { member: 'Ana', amount: 2700 },
+    ]);
   });
 });

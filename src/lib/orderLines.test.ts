@@ -5,11 +5,15 @@ import {
   ORDER_NAME_MAX,
   addBillRow,
   billDraftFromItem,
-  billForOneDiscount,
   billFromDraft,
   blankPicked,
+  customDraftFromEqual,
+  equalBillLines,
+  equalDraftFromCustom,
+  equalDraftFromItem,
   fillRemainder,
   hasBillRows,
+  itemFromEqualDraft,
   itemFromLines,
   linesFromEqualSplit,
   linesFromItem,
@@ -17,6 +21,7 @@ import {
   linesTotal,
   normaliseOrderName,
   readBillDraft,
+  readEqualDraft,
   removeBillRow,
   rowMembers,
   setBillRow,
@@ -30,8 +35,13 @@ import {
   type LinesDraft,
 } from './orderLines';
 import { getItemShares } from './calculations';
+import { billMatches, equalSplitOf } from './bill';
 import { parsePositiveAmount, roundMoney } from './money';
 import {
+  equalExampleA,
+  equalExampleB,
+  equalExampleD,
+  oldHintItem,
   exampleA as mendokoro,
   exampleB as dinner,
   exampleD1 as voucherNight,
@@ -952,62 +962,448 @@ describe('shownTotalAmount (bill-ux-polish item 1)', () => {
   });
 });
 
-describe('billForOneDiscount (bill-ux-polish-2 item 5)', () => {
-  const picked = ['Ana', 'Ben', 'Cy'];
+/* -------------------------------------------------------------------------- */
+/* Equal Split with discounts and charges (docs/specs/equal-split-adjustments.md) */
+/* -------------------------------------------------------------------------- */
 
-  it('starts one unnamed shared order on Everyone and one empty discount', () => {
-    const bill = billForOneDiscount(1000);
-    expect(bill.shared).toHaveLength(1);
-    expect(bill.shared[0]).toMatchObject({
-      name: '',
-      amount: '1000.00',
-      everyone: true,
-      members: {},
+type RowSpec = { name?: string; amount: string; who?: string[] };
+
+/** An Equal Split bill draft: discounts ticked by name, charges, in the order given. */
+function equalBillOf(
+  picked: string[],
+  discounts: RowSpec[] = [],
+  charges: Omit<RowSpec, 'who'>[] = [],
+): BillDraft {
+  let bill = EMPTY_BILL_DRAFT;
+  discounts.forEach((d, i) => {
+    bill = setBillRow(addBillRow(bill, 'discounts'), 'discounts', i, {
+      name: d.name ?? '',
+      amount: d.amount,
     });
-    expect(bill.discounts).toHaveLength(1);
-    expect(bill.discounts[0]).toMatchObject({ name: '', amount: '', everyone: false, members: {} });
-    expect(bill.charges).toEqual([]);
+    for (const m of d.who ?? []) bill = toggleRowMember(bill, 'discounts', i, m, picked);
   });
-
-  it('gives each member the share Equal Split gave them', () => {
-    const view = readBillDraft(picked, {}, billForOneDiscount(1000));
-    expect(view.entered).toBe(1000);
-    expect(view.shares).toEqual(
-      getItemShares({ id: 'x', mode: 'equal', name: 'x', totalPrice: 1000, owners: picked }),
-    );
-    expect(view.shares).toEqual({ Ana: 333.34, Ben: 333.33, Cy: 333.33 });
-    expect(view.sharedHint).toBeNull();
-    expect(view.discountHint).toBeNull();
-    expect(view.chargeHint).toBeNull();
-    expect(view.floorHint).toBeNull();
+  charges.forEach((c, i) => {
+    bill = setBillRow(addBillRow(bill, 'charges'), 'charges', i, {
+      name: c.name ?? '',
+      amount: c.amount,
+    });
   });
+  return bill;
+}
 
-  it('leaves every member own order line empty', () => {
-    for (const m of picked) expect(linesOf({}, m)).toHaveLength(1);
-    for (const m of picked) expect(linesOf({}, m)[0]).toMatchObject({ name: '', price: '' });
-  });
+const SIX = ['Ana', 'Ben', 'Cy', 'Dan', 'Eve', 'Fay'];
+const THREE = ['Ana', 'Ben', 'Cy'];
 
-  it('starts no shared order without a price', () => {
-    for (const price of [0, -5]) {
-      const bill = billForOneDiscount(price);
-      expect(bill.shared).toEqual([]);
-      expect(bill.discounts).toHaveLength(1);
-      expect(bill.discounts[0]).toMatchObject({
-        name: '',
-        amount: '',
-        everyone: false,
-        members: {},
-      });
-      const view = readBillDraft(picked, {}, bill);
-      expect(view.entered).toBe(0);
-      expect(view.sharedHint).toBeNull();
-      expect(view.discountHint).toBeNull();
-      expect(view.chargeHint).toBeNull();
+/** What the spec's 5.1 table gives for each example. */
+const EXAMPLES: {
+  label: string;
+  owners: string[];
+  price: number;
+  discounts: RowSpec[];
+  charges: Omit<RowSpec, 'who'>[];
+  shares: Record<string, number>;
+  total: number;
+}[] = [
+  {
+    label: 'ES-A',
+    owners: SIX,
+    price: 3000,
+    discounts: [{ name: 'PWD', amount: '300', who: ['Ana'] }],
+    charges: [{ name: 'Service charge', amount: '300' }],
+    shares: { Ana: 250, Ben: 550, Cy: 550, Dan: 550, Eve: 550, Fay: 550 },
+    total: 3000,
+  },
+  {
+    label: 'ES-A, discount only',
+    owners: SIX,
+    price: 3000,
+    discounts: [{ name: 'PWD', amount: '300', who: ['Ana'] }],
+    charges: [],
+    shares: { Ana: 200, Ben: 500, Cy: 500, Dan: 500, Eve: 500, Fay: 500 },
+    total: 2700,
+  },
+  {
+    label: 'ES-A, charge 360',
+    owners: SIX,
+    price: 3000,
+    discounts: [{ name: 'PWD', amount: '300', who: ['Ana'] }],
+    charges: [{ name: 'Service charge', amount: '360' }],
+    shares: { Ana: 260, Ben: 560, Cy: 560, Dan: 560, Eve: 560, Fay: 560 },
+    total: 3060,
+  },
+  {
+    label: 'ES-B',
+    owners: THREE,
+    price: 1000,
+    discounts: [{ name: 'Senior', amount: '100', who: ['Cy'] }],
+    charges: [{ name: 'Service charge', amount: '100' }],
+    shares: { Ana: 366.68, Ben: 366.66, Cy: 266.66 },
+    total: 1000,
+  },
+  {
+    label: 'ES-C',
+    owners: THREE,
+    price: 1000,
+    discounts: [{ name: 'Senior', amount: '100.01', who: ['Ben', 'Cy'] }],
+    charges: [{ name: 'Service charge', amount: '100' }],
+    shares: { Ana: 366.68, Ben: 316.65, Cy: 316.66 },
+    total: 999.99,
+  },
+  {
+    label: 'ES-D',
+    owners: ['Ana', 'Ben'],
+    price: 600,
+    discounts: [{ name: 'Voucher', amount: '300', who: ['Ana'] }],
+    charges: [],
+    shares: { Ana: 0, Ben: 300 },
+    total: 300,
+  },
+  {
+    label: 'ES-D, voucher 350 + charge',
+    owners: ['Ana', 'Ben'],
+    price: 600,
+    discounts: [{ name: 'Voucher', amount: '350', who: ['Ana'] }],
+    charges: [{ name: 'Service charge', amount: '100' }],
+    shares: { Ana: 0, Ben: 350 },
+    total: 350,
+  },
+  {
+    label: 'odd centavos',
+    owners: THREE,
+    price: 1000.01,
+    discounts: [{ name: 'Promo', amount: '0.01', who: ['Ben'] }],
+    charges: [{ name: 'Fee', amount: '0.02' }],
+    shares: { Ana: 333.35, Ben: 333.34, Cy: 333.33 },
+    total: 1000.02,
+  },
+];
+
+describe('readEqualDraft and itemFromEqualDraft, the 5.1 examples', () => {
+  for (const ex of EXAMPLES) {
+    it(`${ex.label}: shares, total and the stored item agree`, () => {
+      const bill = equalBillOf(ex.owners, ex.discounts, ex.charges);
+      const view = readEqualDraft(ex.price, ex.owners, bill);
+      expect(view.shares).toEqual(ex.shares);
+      expect(view.total).toBe(ex.total);
+      expect(view.subtotal).toBe(ex.price);
+      expect(view.adjusted).toBe(true);
       expect(view.floorHint).toBeNull();
+
+      const item = itemFromEqualDraft('i', 'Item', ex.price, ex.owners, bill) as CustomAmountItem;
+      expect(item.mode).toBe('custom');
+      expect(Object.keys(item)).toEqual(['id', 'mode', 'name', 'amounts', 'bill']);
+      expect(item.amounts).toEqual(ex.shares);
+      expect(billMatches(item.bill!, item.amounts)).toBe(true);
+      expect(equalSplitOf(item)?.owners).toEqual([...ex.owners].sort());
+      const sum = Object.values(item.amounts).reduce((a, b) => a + Math.round(b * 100), 0);
+      expect(sum).toBe(Math.round(ex.total * 100));
+    });
+  }
+
+  it('ES-D with a 350.00 voucher blocks, naming Ana and her share (AC-ES1.9)', () => {
+    const owners = ['Ana', 'Ben'];
+    const view = readEqualDraft(
+      600,
+      owners,
+      equalBillOf(owners, [{ amount: '350', who: ['Ana'] }]),
+    );
+    expect(view.shares.Ana).toBe(-50);
+    expect(view.floorHint).toBe("Ana's share would be −₱50.00. Lower the discount.");
+  });
+
+  it('gives no floor hint at 300.00, or while the price is empty (D2)', () => {
+    const owners = ['Ana', 'Ben'];
+    const at = (price: number, amount: string) =>
+      readEqualDraft(price, owners, equalBillOf(owners, [{ amount, who: ['Ana'] }])).floorHint;
+    expect(at(600, '300')).toBeNull();
+    expect(at(0, '350')).toBeNull();
+  });
+
+  it('ES-D with one owner: the item total is 0.00, so it is not addable and has no hint', () => {
+    const view = readEqualDraft(
+      600,
+      ['Ana'],
+      equalBillOf(['Ana'], [{ amount: '600', who: ['Ana'] }]),
+    );
+    expect(view.total).toBe(0);
+    expect(view.shares).toEqual({ Ana: 0 });
+    expect(view.floorHint).toBeNull();
+    expect(view.discountHint).toBeNull();
+  });
+});
+
+describe('readEqualDraft, adjusted and hints', () => {
+  it('is not adjusted with no rows or with unpriced rows only', () => {
+    expect(readEqualDraft(300, THREE, EMPTY_BILL_DRAFT).adjusted).toBe(false);
+    const unpriced = equalBillOf(THREE, [{ amount: '' }], [{ amount: '' }]);
+    const view = readEqualDraft(300, THREE, unpriced);
+    expect(view.adjusted).toBe(false);
+    expect(view.total).toBe(300);
+    expect(view.shares).toEqual({ Ana: 100, Ben: 100, Cy: 100 });
+  });
+
+  it('names a discount with no amount, or nobody (AC-ES1.5, AC-ES1.6)', () => {
+    const named = equalBillOf(THREE, [{ name: 'PWD', amount: '', who: ['Ana'] }]);
+    expect(readEqualDraft(300, THREE, named).discountHint).toBe(
+      'Add an amount for PWD or remove it',
+    );
+    const nobody = equalBillOf(THREE, [{ name: 'PWD', amount: '30' }]);
+    expect(readEqualDraft(300, THREE, nobody).discountHint).toBe('Choose who gets PWD');
+    const unnamed = equalBillOf(THREE, [{ amount: '30' }]);
+    expect(readEqualDraft(300, THREE, unnamed).discountHint).toBe(
+      'Choose who gets the unnamed discount',
+    );
+  });
+
+  it('names a charge with no amount, and never asks for an order (AC-ES2.4)', () => {
+    const bill = equalBillOf(THREE, [], [{ name: 'VAT', amount: '' }]);
+    expect(readEqualDraft(300, THREE, bill).chargeHint).toBe('Add an amount for VAT or remove it');
+    const priced = equalBillOf([], [], [{ name: 'VAT', amount: '30' }]);
+    for (const owners of [[], THREE]) {
+      expect(readEqualDraft(300, owners, priced).chargeHint).toBeNull();
     }
   });
 
-  it('writes the price to the centavo', () => {
-    expect(billForOneDiscount(100.5).shared[0].amount).toBe('100.50');
+  it('gives no floor hint at 350.00 with a 100.00 charge (AC-ES2.5)', () => {
+    const owners = ['Ana', 'Ben'];
+    const bill = equalBillOf(owners, [{ amount: '350', who: ['Ana'] }], [{ amount: '100' }]);
+    expect(readEqualDraft(600, owners, bill).floorHint).toBeNull();
+  });
+
+  it('counts a priced discount nobody holds in the total, as the Custom form does', () => {
+    const bill = equalBillOf(THREE, [{ name: 'PWD', amount: '30' }]);
+    const view = readEqualDraft(300, THREE, bill);
+    expect(view.discounts).toBe(30);
+    expect(view.total).toBe(270);
+  });
+});
+
+describe('itemFromEqualDraft, plain and cleaned (BR-ES29, BR-ES30)', () => {
+  it('stores no adjustment exactly as a plain Equal item, owners in the order given (AC-ES11.1)', () => {
+    const item = itemFromEqualDraft('i', 'Set meal', 3000, ['Ben', 'Ana'], EMPTY_BILL_DRAFT);
+    expect(item).toEqual({
+      id: 'i',
+      mode: 'equal',
+      name: 'Set meal',
+      totalPrice: 3000,
+      owners: ['Ben', 'Ana'],
+    });
+    expect(Object.keys(item)).toEqual(['id', 'mode', 'name', 'totalPrice', 'owners']);
+  });
+
+  it('drops unpriced rows, so they store the plain item (AC-ES1.7)', () => {
+    const bill = equalBillOf(THREE, [{ amount: '', who: ['Ana'] }], [{ amount: '0' }]);
+    expect(itemFromEqualDraft('i', 'x', 300, THREE, bill).mode).toBe('equal');
+  });
+
+  it('drops a priced discount nobody holds, and a charge with no price or owner', () => {
+    expect(
+      itemFromEqualDraft('i', 'x', 300, THREE, equalBillOf(THREE, [{ amount: '30' }])).mode,
+    ).toBe('equal');
+    expect(
+      itemFromEqualDraft('i', 'x', 0, THREE, equalBillOf(THREE, [], [{ amount: '30' }])).mode,
+    ).toBe('equal');
+    expect(
+      itemFromEqualDraft('i', 'x', 300, [], equalBillOf([], [], [{ amount: '30' }])).mode,
+    ).toBe('equal');
+  });
+
+  it('sorts discount members and base members, and keeps the order typed', () => {
+    const owners = ['Cy', 'Ben', 'Ana'];
+    const bill = equalBillOf(
+      owners,
+      [
+        { name: 'B', amount: '10', who: ['Cy', 'Ana'] },
+        { name: 'A', amount: '20', who: ['Ben'] },
+      ],
+      [
+        { name: 'Second', amount: '5' },
+        { name: 'First', amount: '5' },
+      ],
+    );
+    const lines = equalBillLines(300, owners, bill);
+    expect(lines.map((l) => l.kind)).toEqual([
+      'shared',
+      'discount',
+      'discount',
+      'charge',
+      'charge',
+    ]);
+    expect(lines[0]).toMatchObject({ members: ['Ana', 'Ben', 'Cy'], name: '' });
+    expect(lines[1]).toMatchObject({ name: 'B', members: ['Ana', 'Cy'] });
+    expect(lines.slice(3).map((l) => (l as { name: string }).name)).toEqual(['Second', 'First']);
+  });
+
+  it('has no base line without a price', () => {
+    expect(
+      equalBillLines(0, THREE, equalBillOf(THREE, [{ amount: '5', who: ['Ana'] }])).map(
+        (l) => l.kind,
+      ),
+    ).toEqual(['discount']);
+  });
+});
+
+describe('equalDraftFromItem and the Edit round trip (BR-ES26, AC-ES5.1, AC-ES5.3, AC-ES11.6)', () => {
+  const stamp = (item: CustomAmountItem, members: string[]) => {
+    const draft = equalDraftFromItem(item, members)!;
+    return itemFromEqualDraft(
+      item.id,
+      item.name,
+      parsePositiveAmount(draft.price),
+      members.filter((m) => draft.owners.includes(m)),
+      draft.bill,
+    );
+  };
+
+  it('loads ES-A: the price, the owners, one discount and one charge', () => {
+    const draft = equalDraftFromItem(equalExampleA(), SIX)!;
+    expect(draft.price).toBe('3000.00');
+    expect(draft.owners).toEqual(SIX);
+    expect(draft.bill.shared).toEqual([]);
+    expect(draft.bill.discounts).toHaveLength(1);
+    expect(draft.bill.discounts[0]).toMatchObject({
+      name: 'PWD',
+      amount: '300.00',
+      members: { Ana: true },
+    });
+    expect(draft.bill.charges).toMatchObject([{ name: 'Service charge', amount: '300.00' }]);
+  });
+
+  it('ticks "Everyone" on a discount that covers every owner (AC-ES5.5)', () => {
+    const bill = equalBillOf(THREE, [{ name: 'Promo', amount: '30', who: THREE }]);
+    const item = itemFromEqualDraft('i', 'x', 300, THREE, bill) as CustomAmountItem;
+    expect(equalDraftFromItem(item, THREE)!.bill.discounts[0]).toMatchObject({
+      everyone: true,
+      members: {},
+    });
+  });
+
+  it('loads a plain Equal item with no rows, and a Custom item with orders as null', () => {
+    const plain = itemFromEqualDraft('i', 'x', 300, THREE, EMPTY_BILL_DRAFT);
+    expect(equalDraftFromItem(plain, THREE)).toEqual({
+      price: '300.00',
+      owners: THREE,
+      bill: EMPTY_BILL_DRAFT,
+    });
+    expect(equalDraftFromItem(mendokoro(), ['Ana', 'Ben'])).toBeNull();
+  });
+
+  const stored: [string, CustomAmountItem, string[]][] = [
+    ['ES-A', equalExampleA(), SIX],
+    ['ES-A, discount only', equalExampleA({ charge: false }), SIX],
+    ['ES-B', equalExampleB(), THREE],
+    [
+      'ES-C',
+      itemFromEqualDraft(
+        'item_es_c',
+        'Dinner',
+        1000,
+        THREE,
+        equalBillOf(
+          THREE,
+          [{ name: 'Senior', amount: '100.01', who: ['Ben', 'Cy'] }],
+          [{ name: 'Service charge', amount: '100' }],
+        ),
+      ) as CustomAmountItem,
+      THREE,
+    ],
+    ['ES-D, an owner at 0.00', equalExampleD(), ['Ana', 'Ben']],
+    ['an item made with the old hint', oldHintItem(), THREE],
+  ];
+  for (const [label, item, members] of stored) {
+    it(`stamping the loaded draft gives back ${label}, key for key`, () => {
+      const again = stamp(item, members);
+      expect(again).toEqual(item);
+      expect(JSON.stringify(again)).toBe(JSON.stringify(item));
+    });
+  }
+
+  it('gives a plain item once every row is removed (AC-ES5.6)', () => {
+    const draft = equalDraftFromItem(equalExampleA(), SIX)!;
+    const bill = removeBillRow(removeBillRow(draft.bill, 'discounts', 0), 'charges', 0);
+    expect(itemFromEqualDraft('i', 'Set meal', 3000, SIX, bill)).toEqual({
+      id: 'i',
+      mode: 'equal',
+      name: 'Set meal',
+      totalPrice: 3000,
+      owners: SIX,
+    });
+  });
+
+  it('changes the charge to 360.00 (AC-ES5.4)', () => {
+    const draft = equalDraftFromItem(equalExampleA(), SIX)!;
+    const bill = setBillRow(draft.bill, 'charges', 0, { amount: '360' });
+    const item = itemFromEqualDraft('i', 'x', 3000, SIX, bill) as CustomAmountItem;
+    expect(item.amounts).toEqual({ Ana: 260, Ben: 560, Cy: 560, Dan: 560, Eve: 560, Fay: 560 });
+  });
+});
+
+describe('unpicking an owner from an Equal Split draft (AC-ES8.1, AC-ES8.3)', () => {
+  it('leaves the PWD row with nobody, and the hint says so', () => {
+    const bill = equalBillOf(THREE, [{ name: 'PWD', amount: '30', who: ['Ana'] }]);
+    const after = unpickFromBill(bill, ['Ana'], ['Ben', 'Cy']);
+    expect(after.discounts).toHaveLength(1);
+    expect(readEqualDraft(300, ['Ben', 'Cy'], after).discountHint).toBe('Choose who gets PWD');
+  });
+});
+
+describe('switching between Equal Split and Custom Amounts (BR-ES20, BR-ES21, BR-ES21a)', () => {
+  const bill = () =>
+    equalBillOf(
+      THREE,
+      [{ name: 'Senior', amount: '100', who: ['Cy'] }],
+      [{ name: 'Service charge', amount: '100' }],
+    );
+
+  it('carries ES-B to Custom with the equal shares as first lines (AC-ES7.1)', () => {
+    const b = bill();
+    const out = customDraftFromEqual(1000, THREE, b);
+    expect(out.lines.Ana[0].price).toBe('333.34');
+    expect(out.lines.Ben[0].price).toBe('333.33');
+    expect(out.lines.Cy[0].price).toBe('333.33');
+    expect(out.totalAmount).toBe('1000.00');
+    expect(out.bill.discounts).toBe(b.discounts);
+    expect(out.bill.charges).toBe(b.charges);
+    expect(out.bill.shared).toEqual([]);
+    const custom = readBillDraft(THREE, out.lines, out.bill);
+    expect(custom.entered).toBe(1000);
+    expect(custom.shares).toEqual(readEqualDraft(1000, THREE, b).shares);
+  });
+
+  it('goes back to the same price and the same row objects (AC-ES7.2, BR-ES21a)', () => {
+    const b = bill();
+    const there = customDraftFromEqual(1000, THREE, b);
+    const back = equalDraftFromCustom(THREE, there.lines, there.bill);
+    expect(back.price).toBe('1000.00');
+    expect(back.bill.discounts).toBe(b.discounts);
+    expect(back.bill.charges).toBe(b.charges);
+  });
+
+  it('carries Custom Example A plus a 100.00 charge: price 1,760.00 (AC-ES7.3)', () => {
+    const members = ['Ana', 'Ben'];
+    const item = mendokoro();
+    const withCharge = setBillRow(
+      addBillRow(billDraftFromItem(item, members), 'charges'),
+      'charges',
+      0,
+      { name: 'Service charge', amount: '100' },
+    );
+    const out = equalDraftFromCustom(members, linesFromItem(item, members), withCharge);
+    expect(out.price).toBe('1760.00');
+    expect(out.bill.shared).toEqual([]);
+    expect(out.bill.charges).toHaveLength(1);
+    expect(readEqualDraft(1760, members, out.bill).shares).toEqual({ Ana: 930, Ben: 930 });
+  });
+
+  it('keeps a discount holder ticked (AC-ES7.4)', () => {
+    const out = equalDraftFromCustom(THREE, {}, equalBillOf(THREE, [{ amount: '5', who: ['Cy'] }]));
+    expect(out.bill.discounts[0].members).toEqual({ Cy: true });
+  });
+
+  it('gives no lines and no Total Amount without a price (AC-ES7.5)', () => {
+    const out = customDraftFromEqual(0, THREE, EMPTY_BILL_DRAFT);
+    expect(out.lines).toEqual({});
+    expect(out.totalAmount).toBe('');
+    expect(equalDraftFromCustom(THREE, {}, EMPTY_BILL_DRAFT).price).toBe('');
   });
 });

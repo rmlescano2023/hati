@@ -5,6 +5,7 @@ import { EDIT_ITEM_MESSAGE, SessionWorkspace } from './SessionWorkspace';
 import { PracticeSessionsProvider } from '../../context/SessionsStoreContext';
 import { PracticeProfileProvider } from '../../context/ProfileContext';
 import type { SessionTabId } from './SessionTabs';
+import type { StagedItem } from '../../lib/staging';
 import type { Session } from '../../types';
 
 describe('the "Edit item" prompt (bill-ux-polish-2 item 6)', () => {
@@ -75,6 +76,28 @@ describe('the "Need help?" link (tab-guides AC-TG1.1, AC-TG1.2)', () => {
     expect(markup).not.toContain('Need help?');
     expect(markup).not.toContain('workspace-help');
   });
+
+  it('keeps its line on Breakdown and Summary as an empty, hidden spacer, so the tabs do not move', () => {
+    for (const tab of ['breakdown', 'summary'] as const) {
+      const markup = render(tab, noop);
+      const spacer =
+        markup.match(/<span class="[^"]*helpSpacer[^"]*"[^>]*>[^<]*<\/span>/)?.[0] ?? '';
+      expect(spacer).toContain('aria-hidden="true"');
+      expect(spacer).toContain('help');
+      expect(spacer).not.toContain('id=');
+      expect(spacer).not.toContain('data-tour');
+      expect(spacer).not.toContain('tabindex');
+      expect(spacer.replace(/<[^>]+>/g, '').trim()).toBe('');
+      expect(markup).not.toContain('<button type="button" id="workspace-help"');
+    }
+  });
+
+  it('shows no spacer on Expenses, where the link is, or when no guide can start', () => {
+    expect(render('expenses', noop)).not.toContain('helpSpacer');
+    for (const tab of ['expenses', 'breakdown', 'summary'] as const) {
+      expect(render(tab)).not.toContain('helpSpacer');
+    }
+  });
 });
 
 describe('the rename pencil (tab-guides PR 2)', () => {
@@ -120,7 +143,7 @@ describe('the rename pencil (tab-guides PR 2)', () => {
   });
 });
 
-describe('the empty-session hint in Group Members', () => {
+describe('the empty state in Group Members', () => {
   const empty: Session = {
     id: 'practice_empty',
     status: 'draft',
@@ -154,18 +177,81 @@ describe('the empty-session hint in Group Members', () => {
       }),
     );
 
-  it('offers the guide under the empty state', () => {
+  it('says only that there are no members, and leaves the guide to "Need help?" in the header', () => {
     const markup = render(empty, noop);
-    expect(markup).toContain('No members yet. Add some above.');
-    expect(markup).toContain('New to Hati?');
-    expect(markup).toContain('See how to log expenses');
+    expect(markup).toContain('No members yet.');
+    expect(markup).not.toContain('Add some above');
+    expect(markup).not.toContain('New to Hati?');
+    expect(markup).not.toContain('See how to log expenses.');
+    expect(markup).toContain('id="workspace-help"');
   });
 
-  it('is absent while the guide cannot start, as during the first-run tour', () => {
-    expect(render(empty)).not.toContain('New to Hati?');
+  it('says the same with no guide to start, as during the first-run tour', () => {
+    const markup = render(empty);
+    expect(markup).toContain('No members yet.');
+    expect(markup).not.toContain('New to Hati?');
   });
 
-  it('is absent once the session has members', () => {
-    expect(render({ ...empty, members: ['Ana'] }, noop)).not.toContain('New to Hati?');
+  it('shows the members instead once the session has some', () => {
+    const markup = render({ ...empty, members: ['Ana'] }, noop);
+    expect(markup).not.toContain('No members yet.');
+    expect(markup).toContain('aria-label="Remove Ana"');
+  });
+});
+
+describe('Save to Breakdown while nothing is staged', () => {
+  const session: Session = {
+    id: 'practice_save',
+    status: 'draft',
+    createdAt: '2026-11-16T12:00:00.000Z',
+    closedAt: null,
+    members: ['Ana', 'Ben'],
+    records: [],
+    name: null,
+    activityAt: null,
+    me: null,
+    finishedWithCollection: false,
+    payments: [],
+  };
+  const taxi: StagedItem = {
+    item: { id: 'taxi', mode: 'equal', name: 'Taxi', totalPrice: 100, owners: ['Ana', 'Ben'] },
+    date: '2026-11-16',
+    payorMode: 'single',
+    payors: [{ member: 'Ana', amount: 100 }],
+  };
+  const noop = () => {};
+
+  const render = (initialStaged: StagedItem[]) =>
+    renderToStaticMarkup(
+      createElement(PracticeSessionsProvider, {
+        seed: [session],
+        children: createElement(PracticeProfileProvider, {
+          children: createElement(SessionWorkspace, {
+            sessionId: session.id,
+            paidByPicks: new Map(),
+            tab: 'expenses',
+            onTabChange: noop,
+            onBack: noop,
+            onClosed: noop,
+            practice: { initialStaged },
+          }),
+        }),
+      }),
+    );
+
+  /** The Save to Breakdown button's opening tag. */
+  const saveButton = (markup: string) =>
+    markup.match(/<button[^>]*data-tour="save-to-breakdown"[^>]*>/)?.[0] ?? '';
+
+  it('is disabled with an empty list, and says nothing about a missing item', () => {
+    const markup = render([]);
+    expect(saveButton(markup)).toContain('disabled=""');
+    expect(markup).not.toContain('Add an item first.');
+  });
+
+  it('is enabled as soon as an item is staged', () => {
+    const button = saveButton(render([taxi]));
+    expect(button).toContain('data-tour="save-to-breakdown"');
+    expect(button).not.toContain('disabled');
   });
 });

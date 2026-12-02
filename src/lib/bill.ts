@@ -109,6 +109,49 @@ export function billMatches(bill: readonly BillLine[], amounts: Record<string, n
 }
 
 /* -------------------------------------------------------------------------- */
+/* Equal Split with discounts and charges                                      */
+/* -------------------------------------------------------------------------- */
+
+/** A discount or a charge: what an Equal Split item can carry besides its price. */
+export type BillAdjustment = Extract<BillLine, { kind: 'discount' | 'charge' }>;
+
+/** An item read as Equal Split: the price before adjustments, the owners, and the adjustments in stored order. */
+export type EqualSplitView = { price: number; owners: string[]; adjustments: BillAdjustment[] };
+
+/**
+ * Reads an item as Equal Split, or null when it isn't one (BR-ES7). An Equal Split item with a
+ * discount or a charge is stored as a Custom item whose bill starts with the price as one unnamed
+ * shared line over every owner, followed by discounts and charges only. That shape is the whole
+ * rule: nothing new is stored, so every older build keeps reading the item as a valid Custom one.
+ * Only the shape is checked here, because a stored bill has already passed `billMatches`.
+ * Everything that asks "is this Equal Split?" goes through here, never `mode === 'equal'` alone.
+ */
+export function equalSplitOf(item: PurchaseItem): EqualSplitView | null {
+  if (item.mode === 'equal') {
+    return { price: item.totalPrice, owners: item.owners, adjustments: [] };
+  }
+  const bill = item.bill;
+  if (!bill || bill.length === 0) return null;
+  const [base, ...rest] = bill;
+  if (base.kind !== 'shared' || base.name !== '') return null;
+  // Own keys, so a member called `constructor` can't pass as an owner by inheritance.
+  const keys = Object.keys(item.amounts);
+  const unique = new Set(base.members);
+  if (
+    unique.size !== base.members.length ||
+    base.members.length !== keys.length ||
+    !base.members.every((m) => Object.hasOwn(item.amounts, m))
+  ) {
+    return null;
+  }
+  const adjustments = rest.filter(
+    (l): l is BillAdjustment => l.kind === 'discount' || l.kind === 'charge',
+  );
+  if (adjustments.length !== rest.length) return null;
+  return { price: base.amount, owners: base.members, adjustments };
+}
+
+/* -------------------------------------------------------------------------- */
 /* What a reader shows                                                         */
 /* -------------------------------------------------------------------------- */
 
@@ -120,25 +163,31 @@ export type ReceiptRow = {
   amount: number;
   /** member -> their part, negative for a discount. A Map, so a member called `constructor` reads safely. */
   parts: Map<string, number>;
+  /** Set only on the price line of an Equal Split item; absent on every other row. */
+  base?: true;
 };
 
 /**
  * The rows under an item, in stored order (BR-CA34), or null when it has none.
  * A `bill` item gives one row per line, its parts from `billLineParts` over the
  * keys of `amounts`. A `lines` item gives one 'order' row per line, so it draws
- * exactly as in PR #137. Equal Split and amounts-only items give null.
+ * exactly as in PR #137. Equal Split, amounts-only items and a bill holding only the
+ * Equal Split price line give null: that one reads as a plain Equal item (D3).
  */
 export function receiptRows(item: PurchaseItem): ReceiptRow[] | null {
   if (item.mode !== 'custom') return null;
   if (item.bill) {
+    const equal = equalSplitOf(item);
+    if (equal && equal.adjustments.length === 0) return null;
     const inItem = Object.keys(item.amounts);
-    return item.bill.map((line) => {
+    return item.bill.map((line, i) => {
       const sign = line.kind === 'discount' ? -1 : 1;
       return {
         kind: line.kind,
         name: line.name,
         amount: line.amount,
         parts: new Map(billLineParts(line, inItem).map((p) => [p.member, sign * p.amount])),
+        ...(equal && i === 0 ? { base: true as const } : {}),
       };
     });
   }
@@ -160,8 +209,12 @@ const FALLBACK_LABEL: Record<BillLine['kind'], string> = {
   charge: 'Charge',
 };
 
-/** The row's label (BR-CA35); `fallback` when it has no name, so it's styled as "No name" is. */
+/**
+ * The row's label (BR-CA35); `fallback` when it has no name, so it's styled as "No name" is. The
+ * price line of an Equal Split item is "Subtotal" (BR-ES22), in the same muted style.
+ */
 export function receiptRowLabel(row: ReceiptRow): { text: string; fallback: boolean } {
+  if (row.base) return { text: 'Subtotal', fallback: true };
   if (row.name === '') return { text: FALLBACK_LABEL[row.kind], fallback: true };
   return { text: row.kind === 'shared' ? `${row.name} (shared)` : row.name, fallback: false };
 }
