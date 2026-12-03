@@ -115,11 +115,13 @@ work ships. Sections:
     then client, then UI, then tests.
 11. **Risks and effort:** what could go wrong, how the plan guards against it,
     and a rough size (small, medium or large).
-12. **Decisions for the user:** open questions and any real trade-off, with
+12. **Release impact:** the version bump this change calls for (major, minor
+    or patch) under the Versioning rules in CLAUDE.md, with a one-line reason.
+13. **Decisions for the user:** open questions and any real trade-off, with
     your recommendation. Offer alternatives only where there's a genuine choice.
 
 Keep it as short as the change allows. A one-line fix needs a short spec, not
-twelve full sections; mark sections that don't apply as "none".
+thirteen full sections; mark sections that don't apply as "none".
 
 ## Reporting back
 
