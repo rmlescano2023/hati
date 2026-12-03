@@ -83,10 +83,10 @@
   border-left: 2px solid var(--border2);
 }
 
-/* Clear of the tab bar (16px gap + 72px bar + 8px), above and below, since the panel is centred on the
+/* Clear of the tab bar (16px gap + 60px bar + 8px), above and below, since the panel is centred on the
    icon. */
 @media (max-width: 640px) {
   .panel {
-    max-height: calc(100dvh - 2 * (96px + env(safe-area-inset-bottom)));
+    max-height: calc(100dvh - 2 * (84px + env(safe-area-inset-bottom)));
   }
 }

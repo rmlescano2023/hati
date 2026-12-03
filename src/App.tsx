@@ -708,6 +708,9 @@ export default function App() {
         active={screen.kind as TabId}
         onChange={(tab) => navigate({ kind: tab }, 'push')}
         counts={{ collection: waitingCount }}
+        // The phone bar stays expanded while the tour points at it, and while New's menu is open
+        // above it (BR-7, BR-11).
+        keepExpanded={phase === 'running' || plusMenu !== null}
         actions={
           <>
             {showNewSession && (
@@ -1224,6 +1227,7 @@ export default function App() {
           onHelp={phase === 'running' ? undefined : () => startTutorial('expenses', 'help')}
           onUnsavedChange={reportUnsaved}
           showDevTools={phase !== 'running'}
+          keepTabsExpanded={phase === 'running'}
         />
       )}
       {screen.kind === 'practice' &&
