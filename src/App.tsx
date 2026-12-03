@@ -6,7 +6,6 @@ import { PageShell } from './components/layout/PageShell';
 import { SessionWorkspace } from './components/layout/SessionWorkspace';
 import { SyncBanner } from './components/layout/SyncBanner';
 import { NewSessionDialog } from './components/sessions/NewSessionDialog';
-import type { SessionTabId } from './components/layout/SessionTabs';
 import { Button } from './components/shared/Button';
 import { ConfirmDialog } from './components/shared/ConfirmDialog';
 import { CloseIcon, PlusIcon } from './components/shared/icons';
@@ -38,6 +37,16 @@ import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collect
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
 import { isPracticeId } from './lib/practiceId';
+import { decidePop, failedCreateBy, fixScreen, releaseBy } from './lib/historyNav';
+import {
+  entryFor,
+  parsePath,
+  readEntry,
+  samePlace,
+  screenId,
+  screenToPath,
+  type RealScreen,
+} from './lib/route';
 import { joinFlowReady, joinOffered } from './lib/joinedSessions';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
@@ -47,35 +56,11 @@ import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
 /**
- * Top level is three tabs, Home, Collection and History; opening a session
- * swaps the whole shell for that session's workspace, which carries its own
- * inner tabs. Collection can be landed on with one session open, which is
- * where finishing a session goes.
- */
-type RealScreen =
-  | { kind: 'home' }
-  | {
-      kind: 'collection';
-      openSessionId?: string;
-      previewSettled?: boolean;
-      /** How it was reached for `openSessionId`; only an arrival may redirect a settled card (BR-A2). */
-      arrival?: 'finish' | 'join' | 'open';
-    }
-  | { kind: 'history' }
-  | {
-      kind: 'historyDetail';
-      sessionId: string;
-      back: 'history' | 'collection';
-      notice?: 'nothingToDo';
-    }
-  | { kind: 'session'; sessionId: string; tab: SessionTabId };
-
-/**
  * A guide's practice screen, in place of the real one (BR-TG18). `back` is where it ends
  * (BR-TG20); `via` is how it started, so focus can go back to "?" (AC-TG4.1).
  */
-type Screen =
-  RealScreen | { kind: 'practice'; guide: Guide; back: RealScreen; via: 'help' | 'menu' };
+type PracticeScreen = { kind: 'practice'; guide: Guide; back: RealScreen; via: 'help' | 'menu' };
+type Screen = RealScreen | PracticeScreen;
 
 /** The three screens that sit under a top-level tab and keep the tab bar. */
 const TOP_LEVEL = new Set<Screen['kind']>(['home', 'collection', 'history']);
@@ -88,6 +73,49 @@ const PLUS_ID = 'new-session-plus';
 const NAV_JOIN_ID = 'nav-join';
 const COLLECTION_JOIN_ID = 'collection-join';
 type JoinOpener = typeof PLUS_ID | typeof NAV_JOIN_ID | typeof COLLECTION_JOIN_ID;
+
+/** The real screen on view: the practice screen stands in for the one it will end on (BR-TG20). */
+const realOf = (screen: Screen): RealScreen => (screen.kind === 'practice' ? screen.back : screen);
+
+/**
+ * Records a screen in the browser's history, as a new Back step or in place of the current entry.
+ * A push or a replace carries no query and no `#` (AC-BH5.1).
+ */
+function writeEntry(
+  screen: RealScreen,
+  idx: number,
+  mode: 'push' | 'replace',
+  owner?: 'tour' | 'guide',
+) {
+  const state = entryFor(screen, idx, owner);
+  const path = screenToPath(screen);
+  if (mode === 'push') window.history.pushState(state, '', path);
+  else window.history.replaceState(state, '', path);
+}
+
+/**
+ * The screen this load opens on, and the history index it sits at. It runs once signed in,
+ * because `App` mounts under `<SignedIn>`, and stamps the entry so Back and Forward can tell
+ * Hati's entries from anything else.
+ */
+function startEntry(): { screen: RealScreen; idx: number } {
+  // Back lands at the top of the screen; restoring the scroll is later work (OA-Q7).
+  window.history.scrollRestoration = 'manual';
+  const entry = readEntry(window.history.state);
+  const path = window.location.pathname;
+  // A reload keeps what the path can't (History detail's back), but only for the same address.
+  const screen = (entry && screenToPath(entry.screen) === path ? entry.screen : null) ??
+    parsePath(path) ?? { kind: 'home' };
+  const idx = entry?.idx ?? 0;
+  // Stamps this entry, writes the canonical path, keeps any query and drops Clerk's leftover hash
+  // (BR-BH20). An entry's `owner` is dropped: a reload ends any tutorial.
+  window.history.replaceState(
+    entryFor(screen, idx),
+    '',
+    screenToPath(screen) + window.location.search,
+  );
+  return { screen, idx };
+}
 
 export default function App() {
   const { sessions, createSession, deleteSession, recordOpen, sync } = useSessionsStore();
@@ -136,7 +164,63 @@ export default function App() {
     },
     [inviteUrlFor],
   );
-  const [screen, setScreen] = useState<Screen>({ kind: 'home' });
+  const [start] = useState(startEntry);
+  const [screen, setScreen] = useState<Screen>(start.screen);
+  /** The index of the entry on view, and the highest this tab has written or seen. */
+  const cur = useRef(start.idx);
+  const top = useRef(start.idx);
+  // Read by callbacks that outlive a render, so they see the screen as it is now.
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  /**
+   * The history entry a running tour or guide holds, and the path of the entry under it. The
+   * tutorial's start is one Back step, which ends it (BR-BH21).
+   */
+  const owned = useRef<{ owner: 'tour' | 'guide'; idx: number; below: string } | null>(null);
+  /** The idx a traversal this app started is heading to, and the screen to record once it lands. */
+  const expecting = useRef<{ idx: number; then: RealScreen | null } | null>(null);
+  /**
+   * Gives a starting tutorial its entry: a new one, or, when another tutorial is running, the one
+   * that has. `at` is the screen the entry carries, which is never a practice screen.
+   */
+  const startTutorialEntry = (owner: 'tour' | 'guide', at: RealScreen) => {
+    const o = owned.current;
+    if (o) {
+      owned.current = { ...o, owner };
+      writeEntry(at, o.idx, 'replace', owner);
+      return;
+    }
+    owned.current = {
+      owner,
+      idx: cur.current + 1,
+      below: screenToPath(realOf(screenRef.current)),
+    };
+    top.current = cur.current += 1;
+    writeEntry(at, cur.current, 'push', owner);
+  };
+  /**
+   * Uses up the tutorial's entry once it has ended at `end`: going back when it ended where it
+   * started, so a later Back goes to the screen before, and otherwise making it the end screen,
+   * so Back from there goes to where the tutorial started (AC-BH10.2, AC-BH10.5, AC-BH10.6).
+   */
+  const releaseTutorial = (end: RealScreen) => {
+    const o = owned.current;
+    owned.current = null;
+    if (!o) return;
+    if (releaseBy(o.below, end) === 'back') {
+      expecting.current = { idx: o.idx - 1, then: null };
+      window.history.back();
+    } else writeEntry(end, o.idx, 'replace');
+  };
+  /**
+   * A screen that names a session waits for the first load before it is trusted: it may name a
+   * finished session, a draft or one that isn't there (BR-BH15, BR-BH16).
+   */
+  const [settling, setSettling] = useState(screenId(start.screen) !== null);
+  /** Set when the load changed the screen, so the entry is rewritten to match once it has rendered. */
+  const fixPending = useRef(false);
+  /** Remounts Collection when a join lands while it is already up, the one same-screen arrival. */
+  const [collectionMount, setCollectionMount] = useState(0);
   /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
   const [join, setJoin] = useState<{
     raw: string;
@@ -176,12 +260,14 @@ export default function App() {
     unsavedRef.current = note;
     setUnsavedNote(note);
   }, []);
-  /** A tutorial waiting on the "Leave without saving?" answer. */
-  const [pendingTutorial, setPendingTutorial] = useState<{
-    tutorial: Tutorial;
-    via: 'help' | 'menu';
-    mark: boolean;
-  } | null>(null);
+  /** What waits on the "Leave without saving?" answer: a tutorial, or a Back or Forward. */
+  const [pendingLeave, setPendingLeave] = useState<
+    | { kind: 'tutorial'; tutorial: Tutorial; via: 'help' | 'menu'; mark: boolean }
+    | { kind: 'history'; delta: number }
+    | null
+  >(null);
+  /** Set once the answer to a Back or Forward is Discard, so the move that follows isn't asked again. */
+  const bypass = useRef(false);
   /** Set when a guide that started from "?" ends, so focus goes back to it. */
   const focusHelp = useRef(false);
   /**
@@ -212,6 +298,20 @@ export default function App() {
    * itself, then the sign-off. Only 'running' puts the tour on screen.
    */
   const [phase, setPhase] = useState<'off' | 'intro' | 'running' | 'done'>('off');
+  /**
+   * Shows `next` and records it in the browser's history: a new Back step, or in place of the
+   * current entry. Nothing the first-run tour does touches the address (BR-BH22).
+   */
+  const navigate = (next: RealScreen, mode: 'push' | 'replace') => {
+    setScreen(next);
+    setSettling(false);
+    if (phase === 'running') return;
+    // The state already on screen adds no Back step (BR-BH2).
+    const push = mode === 'push' && !samePlace(next, realOf(screenRef.current));
+    screenRef.current = next;
+    if (push) top.current = cur.current += 1;
+    writeEntry(next, cur.current, push ? 'push' : 'replace');
+  };
 
   /**
    * Dev-only: the seen version a "Preview What's new" choice previews as, or null when no preview
@@ -262,8 +362,7 @@ export default function App() {
           : null,
     seen: guideSeen,
     prompted: promptShowing || promptedVisit === visit.n,
-    dialogOpen:
-      profileOpen || tutorialsOpen || naming || pendingTutorial !== null || offer !== null,
+    dialogOpen: profileOpen || tutorialsOpen || naming || pendingLeave !== null || offer !== null,
     unsaved: unsavedNote !== null || unsavedVisit === visit.n,
     collectionClear,
   });
@@ -320,7 +419,10 @@ export default function App() {
     // The landing visit is the join flow's too, so the Collection guide's offer can't open on it
     // (BR-G3). Landing from Home starts a new visit; landing on Collection again doesn't.
     setPromptedVisit(screen.kind === 'collection' ? visit.n : visit.n + 1);
-    setScreen({ kind: 'collection', openSessionId: to.openSessionId, arrival: to.arrival });
+    navigate({ kind: 'collection', openSessionId: to.openSessionId, arrival: to.arrival }, 'push');
+    // A join that lands while Collection is already up is the one same-screen arrival, so the
+    // page starts again to land on the new card. Every other move keeps it mounted.
+    setCollectionMount((m) => m + 1);
     if (to.announce) setAnnouncement(to.announce);
   };
 
@@ -355,12 +457,13 @@ export default function App() {
   const previewTour = () => {
     previewing.current = true;
     setTourKey((k) => k + 1);
+    startTutorialEntry('tour', { kind: 'home' });
     setScreen({ kind: 'home' });
     setPhase('running');
   };
 
   const openSession = (sessionId: string) =>
-    setScreen({ kind: 'session', sessionId, tab: 'expenses' });
+    navigate({ kind: 'session', sessionId, tab: 'expenses' }, 'push');
   // A card picked on Home is the one deliberate open (section 4 of the
   // requirements). The tour's own navigation never records one (BR-14).
   const openFromHome = (sessionId: string) => {
@@ -371,15 +474,30 @@ export default function App() {
     // If the create fails before anything is entered, the session is taken off
     // the screen, so leave it for Home rather than for "Session not found". The
     // tour keeps its session as it is, since it narrates the screen it is on.
+    // Where it was made from and the entry it got, so a failure can go back to that entry.
+    const from = realOf(screenRef.current);
+    let at = -1;
     const id = createSession(
       name,
       phase === 'running'
         ? undefined
-        : () =>
-            setScreen((s) => (s.kind === 'session' && s.sessionId === id ? { kind: 'home' } : s)),
+        : () => {
+            const shown = screenRef.current;
+            if (shown.kind !== 'session' || shown.sessionId !== id) return;
+            if (failedCreateBy(from) === 'back' && cur.current === at) {
+              // The failed session's entry becomes Home before going back, so Forward doesn't
+              // lead to it, and Home isn't left in two entries side by side.
+              screenRef.current = { kind: 'home' };
+              setScreen({ kind: 'home' });
+              writeEntry({ kind: 'home' }, at, 'replace');
+              expecting.current = { idx: at - 1, then: null };
+              window.history.back();
+            } else navigate({ kind: 'home' }, 'replace');
+          },
     );
     if (phase === 'running' && tourSession.current === null) tourSession.current = id;
     openSession(id);
+    at = cur.current;
   };
   // The tour narrates one tap on the highlighted button; a prompt in the middle
   // of it would be a step the tour knows nothing about.
@@ -419,7 +537,7 @@ export default function App() {
    */
   const startTutorial = (tutorial: Tutorial, via: 'help' | 'menu', mark = true) => {
     if (screen.kind === 'session' && unsavedNote !== null) {
-      setPendingTutorial({ tutorial, via, mark });
+      setPendingLeave({ kind: 'tutorial', tutorial, via, mark });
     } else launch(tutorial, via, mark);
   };
 
@@ -434,6 +552,9 @@ export default function App() {
     if (mark) markGuideSeen(tutorial);
     window.scrollTo(0, 0);
     setGuideKey((k) => k + 1);
+    // A guide started from the tour starts on Home, because ending the tour has just put the app
+    // there; otherwise it starts on the screen on view.
+    startTutorialEntry('guide', phase === 'running' ? { kind: 'home' } : realOf(screen));
     // Restarting during a guide keeps the first origin (BR-TG26), and may switch guides.
     setScreen((s) =>
       s.kind === 'practice'
@@ -442,15 +563,34 @@ export default function App() {
     );
   };
 
-  /** Skip, Escape and Done return to the origin; Back to Home goes Home (BR-TG20, BR-TG21). */
-  const endGuide = (to: 'origin' | 'home') => {
-    if (screen.kind !== 'practice') return;
-    const { back, via } = screen;
-    // The origin's session may have been deleted on another device meanwhile (BR-TG20).
+  /**
+   * Where a guide ends: its origin for Skip, Escape and Done, Home for Back to Home, and Home too
+   * when the origin's session was deleted on another device meanwhile (BR-TG20).
+   */
+  const guideEnd = (practice: PracticeScreen, to: 'origin' | 'home') => {
+    const { back } = practice;
     const gone = back.kind === 'session' && !sessions.some((s) => s.id === back.sessionId);
+    const end: RealScreen = to === 'home' || gone ? { kind: 'home' } : back;
+    return { end, gone };
+  };
+
+  /**
+   * Skip, Escape and Done return to the origin; Back to Home goes Home (BR-TG20, BR-TG21). It
+   * returns the screen it ended on, or null when no guide was running.
+   */
+  const endGuide = (to: 'origin' | 'home'): RealScreen | null => {
+    if (screen.kind !== 'practice') return null;
+    const { via } = screen;
+    const { end, gone } = guideEnd(screen, to);
     window.scrollTo(0, 0);
-    setScreen(to === 'home' || gone ? { kind: 'home' } : back);
+    setScreen(end);
     focusHelp.current = to === 'origin' && !gone && via === 'help';
+    return end;
+  };
+
+  const endGuideAndRelease = (to: 'origin' | 'home') => {
+    const end = endGuide(to);
+    if (end) releaseTutorial(end);
   };
 
   // After returning through "?", focus goes back to it (AC-TG4.1). The workspace has
@@ -566,7 +706,7 @@ export default function App() {
     <>
       <NavTabs
         active={screen.kind as TabId}
-        onChange={(tab) => setScreen({ kind: tab })}
+        onChange={(tab) => navigate({ kind: tab }, 'push')}
         counts={{ collection: waitingCount }}
         actions={
           <>
@@ -637,6 +777,114 @@ export default function App() {
     </>
   );
 
+  /**
+   * Back and Forward. The decision is one pure function; this applies it. It's a ref assigned
+   * while rendering so the one listener always sees the latest state.
+   */
+  const onPop = useRef<(event: PopStateEvent) => void>(() => {});
+  onPop.current = (event) => {
+    const real = realOf(screenRef.current);
+    const o = owned.current;
+    // Where a tutorial ends if the browser ends it: Home for the tour, the origin for a guide.
+    const endScreen: RealScreen =
+      o?.owner === 'guide' && screen.kind === 'practice'
+        ? guideEnd(screen, 'origin').end
+        : { kind: 'home' };
+    const decision = decidePop({
+      entry: readEntry(event.state),
+      path: window.location.pathname,
+      cur: cur.current,
+      top: top.current,
+      expecting: expecting.current?.idx ?? null,
+      leaveOpen: pendingLeave !== null,
+      unsaved: unsavedRef.current !== null && !bypass.current,
+      dialogOpen: document.querySelector('dialog[open]') !== null,
+      owned: o ? { idx: o.idx, endPath: screenToPath(endScreen) } : null,
+      shown: real,
+      loaded: sync.loaded,
+      statusOf: (id) => sessions.find((s) => s.id === id)?.status,
+    });
+    // A traversal the user overtook is no longer waited for.
+    const waited = expecting.current;
+    if (decision.type !== 'arrived') expecting.current = null;
+    switch (decision.type) {
+      case 'arrived':
+        expecting.current = null;
+        if (waited) {
+          cur.current = waited.idx;
+          if (waited.then) writeEntry(waited.then, waited.idx, 'replace');
+        }
+        break;
+      case 'none':
+        break;
+      case 'undo':
+        expecting.current = { idx: cur.current, then: null };
+        window.history.go(decision.delta);
+        break;
+      case 'ask':
+        expecting.current = { idx: cur.current, then: null };
+        window.history.go(decision.delta);
+        setPendingLeave({ kind: 'history', delta: decision.target });
+        break;
+      case 'endTutorial': {
+        owned.current = null;
+        if (o?.owner === 'guide') endGuide('origin');
+        else endTour(false);
+        if (decision.accept) {
+          cur.current = decision.landed;
+          top.current = Math.max(top.current, decision.landed);
+          window.scrollTo(0, 0);
+        } else if (o) {
+          // Back to the tutorial's own entry, which becomes the end screen once it is there.
+          expecting.current = { idx: o.idx, then: endScreen };
+          window.history.go(o.idx - decision.landed);
+        }
+        break;
+      }
+      case 'skip':
+        // `cur` stays on the entry whose screen is on view while skipping, so a skip that ends in
+        // an undo or a prompt measures its way back from the right entry.
+        top.current = Math.max(top.current, decision.landed);
+        window.history.go(decision.step);
+        break;
+      case 'show':
+        cur.current = decision.landed;
+        top.current = Math.max(top.current, decision.landed);
+        screenRef.current = decision.screen;
+        setScreen(decision.screen);
+        setPlusMenu(null);
+        window.scrollTo(0, 0);
+        bypass.current = false;
+        if (!sync.loaded && screenId(decision.screen) !== null) setSettling(true);
+        if (decision.write) writeEntry(decision.screen, decision.landed, 'replace');
+        break;
+    }
+  };
+  useEffect(() => {
+    const listener = (event: PopStateEvent) => onPop.current(event);
+    window.addEventListener('popstate', listener);
+    return () => window.removeEventListener('popstate', listener);
+  }, []);
+
+  // Once the sessions are here, a screen that names one is corrected for what it is now. Set while
+  // rendering, so the render that follows already has the fixed screen and a finished session's tab
+  // is never drawn as editable (BR-BH10).
+  if (settling && sync.loaded) {
+    setSettling(false);
+    if (screen.kind !== 'practice') {
+      const fixed = fixScreen(screen, (id) => sessions.find((s) => s.id === id)?.status, 'load');
+      if (fixed !== screen) {
+        setScreen(fixed);
+        fixPending.current = true;
+      }
+    }
+  }
+  useEffect(() => {
+    if (!fixPending.current) return;
+    fixPending.current = false;
+    writeEntry(realOf(screen), cur.current, 'replace');
+  }, [screen]);
+
   // Whether a load has ever landed. Set while rendering rather than in an
   // effect, so the render that follows the first load already knows.
   const [hasLoaded, setHasLoaded] = useState(false);
@@ -670,6 +918,13 @@ export default function App() {
     shown.kind === 'session'
       ? { kind: 'session', tab: shown.tab }
       : { kind: shown.kind === 'historyDetail' ? 'history' : shown.kind };
+
+  // After a failed first load neither a session nor "Session not found" can be told apart, so the
+  // banner shows and the address stays until a load succeeds (BR-BH13, AC-BH6.5).
+  // Only for a screen the address named: one made in the app, such as a session created while the
+  // first load has failed, has nothing to wait for.
+  const waiting =
+    settling && !sync.loaded && (screen.kind === 'session' || screen.kind === 'historyDetail');
 
   return (
     <PageShell
@@ -705,6 +960,7 @@ export default function App() {
             // The tour's first step is on Home, and the welcome can open on Collection after a
             // join (BR-G2), so the tour starts from Home.
             window.scrollTo(0, 0);
+            startTutorialEntry('tour', { kind: 'home' });
             setScreen({ kind: 'home' });
             setPhase('running');
           }}
@@ -719,7 +975,10 @@ export default function App() {
         run={phase === 'running'}
         screen={tourScreen}
         onNavigate={tourNavigate}
-        onDone={endTour}
+        onDone={(completed) => {
+          endTour(completed);
+          releaseTutorial({ kind: 'home' });
+        }}
       />
       <OnboardingDialog
         open={phase === 'done'}
@@ -801,19 +1060,29 @@ export default function App() {
         />
       )}
       <ConfirmDialog
-        open={pendingTutorial !== null}
+        open={pendingLeave !== null}
         title="Leave without saving?"
         message={unsavedNote ?? ''}
         confirmLabel="Discard and leave"
         cancelLabel="Stay"
         destructive
-        onCancel={() => setPendingTutorial(null)}
+        // For a Back or Forward the address was already put back, so staying leaves the work as it
+        // was (AC-BH9.2).
+        onCancel={() => setPendingLeave(null)}
         onConfirm={() => {
-          // Launching replaces the workspace, which drops the staged items or ends the
-          // saved-item edit with the saved item unchanged, as leaving does today.
-          const pending = pendingTutorial;
-          setPendingTutorial(null);
-          if (pending) launch(pending.tutorial, pending.via, pending.mark);
+          const pending = pendingLeave;
+          setPendingLeave(null);
+          if (pending === null) return;
+          if (pending.kind === 'tutorial') {
+            // Launching replaces the workspace, which drops the staged items or ends the
+            // saved-item edit with the saved item unchanged, as leaving does today.
+            launch(pending.tutorial, pending.via, pending.mark);
+          } else {
+            // The move goes ahead as a traversal, so the Forward stack is kept. Showing the new
+            // screen unmounts Expenses, which drops the work as leaving does today (AC-BH9.3).
+            bypass.current = true;
+            window.history.go(pending.delta);
+          }
         }}
       />
       {/* Failures stay in the store, so they show as soon as the guide ends (BR-TG25). */}
@@ -835,15 +1104,25 @@ export default function App() {
           }
           onAskAlreadySettled={
             import.meta.env.DEV
-              ? () => setScreen({ kind: 'collection', previewSettled: true })
+              ? () => navigate({ kind: 'collection', previewSettled: true }, 'push')
               : undefined
           }
         />
       )}
       {screen.kind === 'collection' && (
         <CollectionPage
-          key={screen.openSessionId ?? ''}
+          // Not the open card: opening and closing cards must keep the page mounted, so a refused
+          // payment form and the page's own state survive (AC-BH4.4).
+          key={`collection-${collectionMount}`}
           openSessionId={screen.openSessionId}
+          onOpenChange={(id, how) => {
+            const shown = screenRef.current;
+            if (shown.kind !== 'collection') return;
+            navigate(
+              { ...shown, openSessionId: id ?? undefined, arrival: undefined },
+              how === 'tap' ? 'push' : 'replace',
+            );
+          }}
           // Never over the tour, What's new or another dialog (BR-W10, E-S11).
           canAsk={
             phase === 'off' &&
@@ -858,23 +1137,26 @@ export default function App() {
           onHelp={phase === 'running' ? undefined : () => startTutorial('collection', 'help')}
           onJoin={joinAvailable ? () => openJoin(COLLECTION_JOIN_ID) : undefined}
           onOfferClear={setCollectionClear}
-          autoOpen={phase !== 'running'}
+          autoOpen={phase !== 'running' && !screen.restored}
           arrival={screen.arrival}
           onViewDetails={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'collection' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'collection' }, 'push')
           }
           onOpenInHistory={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'history' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'history' }, 'push')
           }
           // An arrival on a card that is already in History goes to its detail page, with a notice
           // unless the reader asked to open it (AC-H9.1 to AC-H9.5).
           onArriveSettled={(sessionId) =>
-            setScreen({
-              kind: 'historyDetail',
-              sessionId,
-              back: 'history',
-              notice: screen.arrival === 'open' ? undefined : 'nothingToDo',
-            })
+            navigate(
+              {
+                kind: 'historyDetail',
+                sessionId,
+                back: 'history',
+                notice: screen.arrival === 'open' ? undefined : 'nothingToDo',
+              },
+              'replace',
+            )
           }
           inviteUrlFor={inviteUrlFor}
         />
@@ -882,46 +1164,50 @@ export default function App() {
       {screen.kind === 'history' && (
         <HistoryPage
           onOpenSession={(sessionId) =>
-            setScreen({ kind: 'historyDetail', sessionId, back: 'history' })
+            navigate({ kind: 'historyDetail', sessionId, back: 'history' }, 'push')
           }
         />
       )}
-      {screen.kind === 'historyDetail' && (
+      {screen.kind === 'historyDetail' && !waiting && (
         <HistoryDetailPage
           sessionId={screen.sessionId}
           back={screen.back}
           notice={screen.notice}
           // Back to a card keeps it open, and sets no arrival, so it can't bounce (AC-H4.3).
           onBack={() =>
-            setScreen(
+            navigate(
               screen.back === 'collection'
                 ? { kind: 'collection', openSessionId: screen.sessionId }
                 : { kind: 'history' },
+              'push',
             )
           }
           onOpenInCollection={(sessionId) =>
-            setScreen({ kind: 'collection', openSessionId: sessionId })
+            navigate({ kind: 'collection', openSessionId: sessionId }, 'push')
           }
           onDeleted={() =>
-            setScreen(screen.back === 'collection' ? { kind: 'collection' } : { kind: 'history' })
+            navigate(
+              screen.back === 'collection' ? { kind: 'collection' } : { kind: 'history' },
+              'push',
+            )
           }
           inviteUrlFor={inviteUrlFor}
           onLeft={(title) => {
-            setScreen({ kind: 'history' });
+            navigate({ kind: 'history' }, 'push');
             setAnnouncement(`Stopped tracking ${title}.`);
           }}
         />
       )}
-      {screen.kind === 'session' && (
+      {screen.kind === 'session' && !waiting && (
         <SessionWorkspace
           sessionId={screen.sessionId}
           paidByPicks={paidByPicks}
           tab={screen.tab}
-          onTabChange={(tab) => setScreen({ ...screen, tab })}
+          onTabChange={(tab) => navigate({ ...screen, tab }, 'push')}
           onBack={() => {
             // The session just used is now first on Home, so land where it is (AC-9.4).
             window.scrollTo(0, 0);
-            setScreen({ kind: 'home' });
+            navigate({ kind: 'home' }, 'push');
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
@@ -930,7 +1216,10 @@ export default function App() {
             const finished = sessions.find((s) => s.id === screen.sessionId);
             if (finished) startFinishSoa(finished, closeSaved, dueDate);
             window.scrollTo(0, 0);
-            setScreen({ kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' });
+            navigate(
+              { kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' },
+              'replace',
+            );
           }}
           onHelp={phase === 'running' ? undefined : () => startTutorial('expenses', 'help')}
           onUnsavedChange={reportUnsaved}
@@ -939,9 +1228,9 @@ export default function App() {
       )}
       {screen.kind === 'practice' &&
         (screen.guide === 'expenses' ? (
-          <PracticeExpenses key={`guide-${guideKey}`} onEnd={endGuide} />
+          <PracticeExpenses key={`guide-${guideKey}`} onEnd={endGuideAndRelease} />
         ) : (
-          <PracticeCollection key={`guide-${guideKey}`} onEnd={endGuide} />
+          <PracticeCollection key={`guide-${guideKey}`} onEnd={endGuideAndRelease} />
         ))}
       <p role="status" className="visually-hidden">
         {announcement}

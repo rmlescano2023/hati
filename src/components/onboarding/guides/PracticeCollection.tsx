@@ -91,12 +91,19 @@ type SceneProps = {
  * can reach the real ones (BR-TG3). Exported for the render test.
  */
 export function PracticeCollectionScene({ scene, onBeachPaid }: SceneProps) {
+  // The page's open card is held by its parent, which in the real app is the address. Here it is
+  // the scene's own, and nothing outside the guide hears of it.
+  const [open, setOpen] = useState(scene.openSessionId);
   return (
     <PracticeSessionsProvider seed={scene.sessions}>
       <PracticeProfileProvider>
         <PaidWatch sessionId={PRACTICE_BEACH_ID} onChange={onBeachPaid} />
         {/* Never asks "Already settled?" (AC-TG7.7). No onHelp, so no "Need help?" inside practice. */}
-        <CollectionPage openSessionId={scene.openSessionId} canAsk={false} />
+        <CollectionPage
+          openSessionId={open}
+          onOpenChange={(id) => setOpen(id ?? undefined)}
+          canAsk={false}
+        />
       </PracticeProfileProvider>
     </PracticeSessionsProvider>
   );

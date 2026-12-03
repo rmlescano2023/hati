@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   NOT_IN_SESSION,
   announcesSettled,
+  openCardGone,
   autoOpenTarget,
   cameBack,
   everyLinePaid,
@@ -689,6 +690,27 @@ describe('announcesSettled (two quick payments on one session)', () => {
     expect(announcesSettled(false, 'outstanding')).toBe(false);
     expect(announcesSettled(false, 'needsSetup')).toBe(false);
     expect(announcesSettled(false, undefined)).toBe(false);
+  });
+});
+
+describe('openCardGone (the address follows a card that leaves while open)', () => {
+  it('is gone once the card is settled and no payment is in flight', () => {
+    expect(openCardGone(false, 'settled')).toBe(true);
+  });
+
+  it('is gone when the session is no longer in the list, as after Stop tracking', () => {
+    expect(openCardGone(false, undefined)).toBe(true);
+    expect(openCardGone(true, undefined)).toBe(true);
+  });
+
+  // A refused payment puts the card back, and it must still be the open one then.
+  it('waits while a payment on the session is in flight', () => {
+    expect(openCardGone(true, 'settled')).toBe(false);
+  });
+
+  it('is not gone while the card is still a card here', () => {
+    expect(openCardGone(false, 'outstanding')).toBe(false);
+    expect(openCardGone(false, 'needsSetup')).toBe(false);
   });
 });
 

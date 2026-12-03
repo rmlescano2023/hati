@@ -84,7 +84,10 @@ const joined = (over: Partial<Session> = {}) =>
   });
 
 const collection = (sessions: Session[], openSessionId?: string) =>
-  wrap(sessions, createElement(CollectionPage, { canAsk: false, openSessionId }));
+  wrap(
+    sessions,
+    createElement(CollectionPage, { canAsk: false, openSessionId, onOpenChange: () => {} }),
+  );
 
 describe('a joined session on Collection', () => {
   const open = collection([joined()], 'session_joined');
@@ -784,7 +787,10 @@ describe('the waiting highlight stays readable (restyle)', () => {
 
 describe('Collection holds what is active (PR 4)', () => {
   const page = (sessions: Session[], props: Record<string, unknown> = {}) =>
-    wrap(sessions, createElement(CollectionPage, { canAsk: false, ...props }));
+    wrap(
+      sessions,
+      createElement(CollectionPage, { canAsk: false, onOpenChange: () => {}, ...props }),
+    );
   const MARK_ALL = 'data-tour="collection-mark-all"';
   // Nobody in it is "Ana", the practice profile's name, so Hati can't place the viewer.
   const unplaced = () =>
