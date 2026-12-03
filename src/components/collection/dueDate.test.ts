@@ -79,7 +79,10 @@ const joined = (over: Partial<Session> = {}) =>
   });
 
 const collection = (sessions: Session[], openSessionId?: string) =>
-  wrap(sessions, createElement(CollectionPage, { canAsk: false, openSessionId }));
+  wrap(
+    sessions,
+    createElement(CollectionPage, { canAsk: false, openSessionId, onOpenChange: () => {} }),
+  );
 
 const detail = (session: Session) =>
   wrap(

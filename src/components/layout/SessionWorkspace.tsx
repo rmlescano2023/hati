@@ -40,6 +40,8 @@ type Props = {
   practice?: { seed?: PurchaseFormSeed; initialStaged?: StagedItem[] };
   /** App turns this off while the tour runs so the icon never sits over a step's target; practice leaves it off. */
   showDevTools?: boolean;
+  /** While the first-run tour runs, the phone's session tabs stay expanded, because its steps point at them (BR-11). */
+  keepTabsExpanded?: boolean;
 };
 
 /** The "Edit item" prompt's message (BR-CO25, amended by bill-ux-polish-2 item 6). */
@@ -62,6 +64,7 @@ export function SessionWorkspace({
   onUnsavedChange,
   practice,
   showDevTools,
+  keepTabsExpanded,
 }: Props) {
   const { sessions, renameSession, sync } = useSessionsStore();
   const paidBy = useMemo(() => paidByMemory(paidByPicks, sessionId), [paidByPicks, sessionId]);
@@ -208,6 +211,9 @@ export function SessionWorkspace({
 
       <SessionTabs
         active={tab}
+        // A guide keeps the tabs as it was tested: expanded, under its overlay, where lockTabs finds
+        // them by position (Q6).
+        keepExpanded={keepTabsExpanded || practice !== undefined}
         onChange={(t) => {
           // Closing the box first means its unmount saves the name even when
           // the browser doesn't blur it on the tap.
