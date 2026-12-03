@@ -150,5 +150,21 @@ one of them, this is the source of truth.
   check is required on `main` only, deliberately.
 - `sit` and `qat` stay private; `uat` is the one public stage for testers.
 
+**Versioning**
+- Hati uses Semantic Versioning, `MAJOR.MINOR.PATCH`, kept in the `version`
+  field of `package.json`. The version describes the code, not where it runs,
+  so it never carries an environment name like `-uat`.
+- A breaking change bumps MAJOR, a new feature bumps MINOR, and a fix alone
+  bumps PATCH. Bumping a number resets the ones to its right to 0. A release
+  that batches several changes takes the single biggest bump among them.
+- While MAJOR is 0 (Hati isn't launched publicly yet), a breaking change bumps
+  MINOR instead. `1.0.0` is reserved for the prod launch, and only the owner
+  decides when that is.
+- The version changes once per release to `uat`, the build testers see. The
+  same version then moves on to `stg` and `prod` unchanged. Work shipped only
+  to `sit` or `qat` doesn't bump it.
+- The tech-lead states each spec's expected bump; the devops-engineer applies
+  it when shipping to `uat`.
+
 **Deliberately absent:** an in-app calculator, currency selection, offline
 use. Don't add them without the owner asking.

@@ -85,6 +85,19 @@ stopping to ask:
    Vercel build is Ready, then the same for `uat`. Stop at the environment the
    user named.
 
+When the flow goes to `uat`, it's a release, so it also bumps the version
+(see Versioning in CLAUDE.md):
+- Work out the bump from what's new on `uat`'s side: every change merged into
+  `main` since the last `uat` release. Use the "Release impact" line in each
+  change's spec under `docs/specs/` where there is one, and the PR contents
+  where there isn't. The release takes the single biggest bump.
+- Set the new `version` in `package.json` with
+  `npm version <major|minor|patch> --no-git-tag-version` (it updates
+  `package-lock.json` too) and commit it in a PR into `main` before promoting:
+  in the work's own PR when it hasn't merged yet, otherwise in a small
+  `release-<version>` PR of its own.
+- Say the old and new version, and why, in your report.
+
 Rules for this flow:
 - Changes are reviewed by `surgeon-reviewer` and tested by `ui-ux-tester`
   before they reach you. If your brief says the review was NO-SHIP or the test
@@ -176,9 +189,15 @@ that you did.
 - Screenshots are copied, never moved, from `Hati/Screenshots/` into
   `Documentation/attachments/release-log/` and embedded as the style guide says.
 - Keep a **Current environments** section near the top, before "Entries": a
-  table with each environment (main, sit, qat, uat, stg, prod), the commit it
-  runs, the date, and what that means in plain words. Update that table in
+  table with each environment (main, sit, qat, uat, stg, prod), the version
+  and commit it runs, the date, and what that means in plain words. Update that table in
   place whenever an environment changes, rather than adding a second one.
+- Keep a **Versions** section after Current environments: a short note on how
+  the `MAJOR.MINOR.PATCH` numbers are bumped (from CLAUDE.md), then a
+  definition of every version, newest first: the version, the date it reached
+  `uat`, its bump type and why, and what it contains in plain words with the
+  PRs. Add the new version's definition with each `uat` release; never rewrite
+  an earlier one.
 - Add one entry per task: what was shipped or
   changed, the PR and workflow runs, each environment it reached, how you
   verified each step, and anything that failed or was left for the user.
