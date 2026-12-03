@@ -210,8 +210,10 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The price column is 108px so "1250.00" fits at the phone's 16px field text: the box needs
+     11px of padding, 24px for the clear button and 2px of border besides the 67px of digits. */
   .line {
-    grid-template-columns: minmax(0, 1fr) 92px 44px;
+    grid-template-columns: minmax(0, 1fr) 108px 44px;
   }
 
   .line input {

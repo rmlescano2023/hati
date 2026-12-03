@@ -39,7 +39,8 @@ account (the `main` Neon branch). So:
   it at the end from its card's trash icon. That delete confirms through an
   in-page dialog, which is safe to click. Say in your report if you couldn't
   clean it up.
-- Don't click **Download SOA** unless asked; it downloads a file.
+- Don't click **Download SOA** unless asked; it downloads a file. When you do,
+  save it as described under "Saving downloads".
 
 **Preview Tour** on the Dev only bar is safe: it doesn't read or write the
 account's tour flag, and it deletes the session the tour creates if you leave
@@ -77,6 +78,49 @@ Check every flow at both widths unless told to focus on something specific.
 Also look for: text clipped or overflowing, controls too small to tap, content
 under the bottom bar, horizontal scrolling of the whole page, and console
 errors (read them with the console tool, filtered to errors).
+
+## Saving downloads (SOAs, QR images)
+
+The user's Chrome asks where to save every download, through a Finder dialog
+you can't answer. So never let a download reach Chrome. Catch the file in the
+page and send it to a small local receiver, which writes it to
+`/Users/rmlescano/Documents/Projects/Hati/Testing`:
+
+1. Check whether the receiver is already up with
+   `curl -s http://127.0.0.1:8765/`. If not, start it in the background with
+   `python3 .claude/tools/save-test-downloads.py` (from the repo root).
+2. Before clicking **Download SOA**, **Finish** (which downloads the SOA and the
+   QR) or **Save QR**, run this in the tab with the JavaScript tool. A reload
+   clears it, so run it again after any reload.
+
+   ```js
+   if (!window.__hatiSaves) {
+     window.__hatiSaves = [];
+     const click = HTMLAnchorElement.prototype.click;
+     HTMLAnchorElement.prototype.click = function () {
+       if (!this.download || !this.href.startsWith('blob:')) return click.call(this);
+       const name = this.download;
+       fetch(this.href)
+         .then((r) => r.blob())
+         .then((b) => fetch('http://127.0.0.1:8765/?name=' + encodeURIComponent(name), { method: 'POST', body: b }))
+         .then((r) => r.json())
+         .then((j) => window.__hatiSaves.push(j))
+         .catch((e) => window.__hatiSaves.push({ ok: false, name, error: String(e) }));
+     };
+   }
+   'ready';
+   ```
+
+3. Click the button, then read `window.__hatiSaves` to get the saved paths.
+   The receiver never overwrites a file; it adds `-2`, `-3` and so on. An entry
+   with `ok: false` means the file wasn't saved: say so in your report.
+4. Stop the receiver when you're done.
+
+On `uat`, `sit` or `qat`, Chrome may ask once per site to let the page reach
+the local network. That prompt is Chrome's, not the app's: ask the user to
+allow it. The file name and contents are the app's own. Only Chrome's save step
+is skipped, so a test of the browser's download itself (e.g. on a phone) still
+needs a person.
 
 ## Screenshots
 

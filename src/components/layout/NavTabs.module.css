@@ -96,22 +96,33 @@
   }
 }
 
-/* Mobile shell (see docs/mobile-breakpoints.md): the same .nav element becomes a
-   floating pill above the bottom edge, icons over labels. Repositioned rather
-   than duplicated, so every data-tour target stays the one mounted button the
-   onboarding tour expects. Left-anchored, leaving the right for the New
-   Session button; .rowCentered centres it where there is no such button. */
+/* Mobile shell (see docs/mobile-breakpoints.md): the tab bars float above the bottom edge, icons
+   over labels. Repositioned rather than duplicated, so every data-tour target stays the one mounted
+   button the onboarding tour expects. SessionTabs' pill is its .rowCentered row, as NavTabs' .bar is
+   its row, so the whole tablist can fade as one element when the bar collapses. */
 @media (max-width: 640px) {
-  .nav {
+  /* Both insets plus auto margins, not left: 50% with a transform: a left: 50% box can only
+     shrink-wrap into the right half of the screen, which squeezes three tabs on a phone. The row is
+     the pill, as NavTabs' .bar is, so the whole tablist can fade as one element when it collapses.
+     Its surface is the ::before in the collapse block at the end. 16px offset, 1px border, 5px
+     padding, 48px tabs: 60px tall, the same as the main bar. */
+  .rowCentered {
     position: fixed;
     bottom: calc(env(safe-area-inset-bottom) + 16px);
     left: calc(env(safe-area-inset-left) + 16px);
+    right: calc(env(safe-area-inset-right) + 16px);
     z-index: 20;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 5px;
+    border: 1px solid transparent;
+  }
+
+  .rowCentered .nav {
     width: auto;
-    max-width: calc(100% - 32px);
-    border-radius: var(--radius-pill);
-    padding: 6px;
-    box-shadow: var(--shadow-md);
+    padding: 0;
+    border: 0;
+    background: none;
   }
 
   .tab {
@@ -121,8 +132,8 @@
     justify-content: center;
     gap: 2px;
     flex: 1;
-    min-height: 44px;
-    padding: 8px 14px;
+    min-height: 48px;
+    padding: 4px 14px;
     border-radius: var(--radius-pill);
   }
 
@@ -142,16 +153,6 @@
 
   .row {
     margin-bottom: 0;
-  }
-
-  /* Both insets plus auto margins, not left: 50% with a transform: a
-     left: 50% box can only shrink-wrap into the right half of the screen,
-     which squeezes three tabs on a phone. */
-  .rowCentered .nav {
-    left: calc(env(safe-area-inset-left) + 16px);
-    right: calc(env(safe-area-inset-right) + 16px);
-    width: fit-content;
-    margin: 0 auto;
   }
 }
 
@@ -237,12 +238,18 @@
   }
 }
 
+/* The collapsed bar's button exists only at phone width. */
+.logoButton {
+  display: none;
+}
+
 /* The phone tab bar (NavTabs only; SessionTabs keeps the pill above). The whole row becomes one
    full-width floating pill: the three tabs, then the nav slot's New item, icon over label. The
    .nav inside it is flattened rather than removed, so the tablist keeps its role and tabs, and New
-   stays outside it, the same mounted element as on desktop. Its top sits 88px above the bottom
-   edge (16px offset, 1px border, 6px padding, 58px items, 6px, 1px); PageShell's bottom padding
-   and PlusMenu's offset are set from that. */
+   stays outside it, the same mounted element as on desktop. Its top sits 76px above the bottom
+   edge (16px offset, 1px border, 5px padding, 48px items, 5px, 1px); PageShell's bottom padding
+   and PlusMenu's offset are set from that. Its surface is the ::before in the collapse block at
+   the end. */
 @media (max-width: 640px) {
   .bar {
     position: fixed;
@@ -253,11 +260,8 @@
     flex-wrap: nowrap;
     align-items: stretch;
     gap: 2px;
-    padding: 6px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-pill);
-    background: var(--surface);
-    box-shadow: var(--shadow-md);
+    padding: 5px;
+    border: 1px solid transparent;
   }
 
   /* Three of the four shares: the tabs and New end up the same width. */
@@ -282,13 +286,13 @@
   button.newItem {
     flex: 1 1 0;
     min-width: 0;
-    min-height: 58px;
+    min-height: 48px;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     gap: 4px;
-    padding: 8px 0;
+    padding: 4px 0;
     border: 0;
     border-radius: var(--radius-pill);
     background: none;
@@ -336,8 +340,8 @@
 
   .bar .tabIcon {
     flex: none;
-    width: 24px;
-    height: 24px;
+    width: 20px;
+    height: 20px;
   }
 
   /* The phone's active tab is 600, so that is the width the label reserves. */
@@ -347,8 +351,8 @@
 
   .bar .tabLabel,
   .bar .newShort {
-    font-size: 11px;
-    line-height: 14px;
+    font-size: 10px;
+    line-height: 13px;
     white-space: nowrap;
   }
 
@@ -358,8 +362,171 @@
 
   /* On the icon's top-right corner whatever the tab's width, rather than the tab's corner. */
   .bar .count {
-    top: 4px;
+    top: 2px;
     right: auto;
-    left: calc(50% + 4px);
+    left: calc(50% + 2px);
+  }
+}
+
+/* The phone bars collapse into one round Hati button as the reader scrolls down
+   (docs/specs/collapsible-nav.md). Each bar's surface is a ::before under its contents, so only the
+   surface shrinks toward the centre into a 60px circle while the contents fade. The tabs keep their
+   boxes in both states, so a tour spotlight, or the Expenses guide's lockTabs that finds tabs by
+   position, sees the same rectangles. The surface has no children, so moving its left and right lays
+   out nothing else; everything else is opacity and transform. visibility: hidden takes hidden
+   controls out of the Tab order, the accessibility tree and hit testing; it switches at the end of a
+   collapse and at the start of an expand, so the fade shows both ways. */
+@media (max-width: 640px) {
+  .bar::before,
+  .rowCentered::before {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-md);
+    transition:
+      left 280ms ease,
+      right 280ms ease;
+  }
+
+  .bar::before {
+    background: var(--surface);
+  }
+
+  /* The base .nav's own colour, which the session pill had before. */
+  .rowCentered::before {
+    background: var(--surface2);
+  }
+
+  /* A tap anywhere outside the logo reaches the page under the bar (AC-2.3), and a tap on a fading
+     tab does nothing (AC-5.4). */
+  .collapsed {
+    pointer-events: none;
+  }
+
+  /* 30px either side of the bar's centre: a circle as tall as the bar (Q5). */
+  .collapsed::before {
+    left: calc(50% - 30px);
+    right: calc(50% - 30px);
+  }
+
+  .bar .nav,
+  .rowCentered .nav {
+    transition:
+      opacity 280ms ease,
+      visibility 0s linear 0s;
+  }
+
+  /* Button's own all 0.15s stays for New's hover and press; the fade is added after it. */
+  .bar button.newItem {
+    transition:
+      all 0.15s,
+      opacity 280ms ease,
+      visibility 0s linear 0s;
+  }
+
+  .collapsed .nav {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 280ms ease,
+      visibility 0s linear 280ms;
+  }
+
+  .collapsed button.newItem {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      all 0.15s,
+      opacity 280ms ease,
+      visibility 0s linear 280ms;
+  }
+
+  /* Centred on the bar: the safe-area term keeps it on the bar's own centre when the side insets
+     differ. A negative margin rather than a transform centres it, so the focus ring isn't moved.
+     Transparent: the shrunk surface under it draws the circle, and the button adds only the logo,
+     the dot and the focus ring (the 1px transparent border is where the ring's colour goes). */
+  .logoButton {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom) + 16px);
+    left: calc(50% + (env(safe-area-inset-left) - env(safe-area-inset-right)) / 2);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 60px;
+    height: 60px;
+    margin-left: -30px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity 280ms ease,
+      visibility 0s linear 280ms;
+  }
+
+  .logoShown {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition:
+      opacity 280ms ease,
+      visibility 0s linear 0s;
+  }
+
+  /* The logo grows a little as it fades in, so it reads as coming out of the shrinking pill. */
+  .logoMark {
+    display: flex;
+    width: 32px;
+    height: 32px;
+    transform: scale(0.5);
+    transition: transform 280ms ease;
+  }
+
+  .logoMark svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .logoShown .logoMark {
+    transform: none;
+  }
+
+  /* Payments waiting on Collection (BR-8): the count's green, on the circle's top-right edge, with a
+     ring of the bar's surface so it stands off the border. */
+  .logoDot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-strong));
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+}
+
+/* Reduced motion: the bar switches at once (AC-5.5). */
+@media (max-width: 640px) and (prefers-reduced-motion: reduce) {
+  .bar::before,
+  .rowCentered::before,
+  .bar .nav,
+  .rowCentered .nav,
+  .collapsed .nav,
+  .bar button.newItem,
+  .collapsed button.newItem,
+  .logoButton,
+  .logoShown,
+  .logoMark {
+    transition-duration: 0s;
+    transition-delay: 0s;
   }
 }

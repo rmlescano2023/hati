@@ -636,6 +636,16 @@ export function announcesSettled(paymentInFlight: boolean, bucket: Bucket | unde
   return !paymentInFlight && bucket === 'settled';
 }
 
+/**
+ * Whether the card that is open has left Collection, so the address should stop naming it: it is
+ * settled and its payments have all been confirmed, or it is no longer in the list at all (Stop
+ * tracking). A settled card that a payment still in flight made so isn't believed yet, because a
+ * refusal puts it back and the open card must still be there then.
+ */
+export function openCardGone(paymentInFlight: boolean, bucket: Bucket | undefined): boolean {
+  return bucket === undefined || announcesSettled(paymentInFlight, bucket);
+}
+
 /** The Mark all as paid confirmation, naming each side that has something left. */
 export function markAllMessage(card: CollectionCard): string {
   return markAllText(

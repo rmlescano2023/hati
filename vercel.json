@@ -1,4 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "ignoreCommand": "bash -c '[[ ! \"$VERCEL_GIT_COMMIT_REF\" =~ ^(main|sit|qat|uat|stg|prod)$ ]]'"
+  "ignoreCommand": "bash -c '[[ ! \"$VERCEL_GIT_COMMIT_REF\" =~ ^(main|sit|qat|uat|stg|prod)$ ]]'",
+  "rewrites": [
+    { "source": "/(collection|history|session)", "destination": "/index.html" },
+    { "source": "/(collection|history|session)/(.*)", "destination": "/index.html" }
+  ]
 }
