@@ -20,10 +20,13 @@
   }
 }
 
-/* Mobile shell: clearance so content never sits under the floating tab bar.
-   Longhand, after the 600px block, so it layers on its shorthand. */
+/* Mobile shell: clearance so content never sits under the floating tab bar: its top (16px offset +
+   60px bar = 76px) plus 16px. It is the same whether the bar is expanded or collapsed, so a
+   collapse never changes the page's height, which could otherwise clamp a barely scrolling page to
+   the top, expand the bar and loop (BR-6). Longhand, after the 600px block, so it layers on its
+   shorthand. */
 @media (max-width: 640px) {
   .shell {
-    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
 }
