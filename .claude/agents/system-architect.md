@@ -54,7 +54,9 @@ anything; treat what's below as pointers, not a substitute.
   checks access (the session's owner, or a participant with role-scoped access:
   an account with no relation is a 404, a participant asking beyond its role a
   403 with a `code`), validates input on the server and uses parameterised SQL.
-  The server refuses changes to a finished session, not only the interface.
+  The server, not only the interface, keeps a finished session's numbers: a
+  save to one returns 200 but stores only its name, activity time and the
+  organizer's pick.
 - **Phone and desktop.** Both must keep working; phone-only styles stay inside
   `@media (max-width: 640px)` (see `docs/mobile-breakpoints.md`).
 - **Onboarding tour.** Every step targets an element on the screen the reader is

@@ -14,8 +14,6 @@ fullstack-developer agent rather than fixing it.
 ## Where Hati's documentation lives
 
 - **`README.md`**: what Hati is, how it works for a user, and how to run it.
-  Known stale: its opening line still calls Hati "a local-first web app", which
-  the paragraphs right after it contradict.
 - **`docs/`**: developer docs in Markdown. Currently only
   `docs/mobile-breakpoints.md`, which is accurate and maintained.
 - **Code comments**: the codebase uses comments that explain *why*, in full
