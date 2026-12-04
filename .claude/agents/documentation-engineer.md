@@ -14,8 +14,6 @@ fullstack-developer agent rather than fixing it.
 ## Where Hati's documentation lives
 
 - **`README.md`**: what Hati is, how it works for a user, and how to run it.
-  Known stale: its opening line still calls Hati "a local-first web app", which
-  the paragraphs right after it contradict.
 - **`docs/`**: developer docs in Markdown. Currently only
   `docs/mobile-breakpoints.md`, which is accurate and maintained.
 - **Code comments**: the codebase uses comments that explain *why*, in full
@@ -88,8 +86,9 @@ Read the code before writing about it. The main sources of truth:
 
 - **API reference:** for each route and method: what it does, auth (Bearer
   token, 401 without a user), the request body and its validation rules, the
-  response shape, and every status code it can return (including 404 for
-  another account's id). Take all of this from the handler and validator code,
+  response shape, and every status code it can return (including 404 for an
+  account with no relation to the session, and 403 for a participant asking
+  beyond its role). Take all of this from the handler and validator code,
   never from memory.
 - **Architecture and data model:** how the pieces connect (browser, Clerk,
   Vercel Functions, Postgres), why it's built this way (the decisions are
