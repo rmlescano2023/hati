@@ -2,14 +2,16 @@
 
 Track shared purchases and see who owes what.
 
-Hati is a local-first web app for splitting group expenses. You add the people in
+Hati is a web app for splitting group expenses. You add the people in
 your group, log each purchase as a set of items, and Hati works out who needs to
 pay whom — cancelling mutual debts so nobody pays in both directions. It can then
 export the whole thing as a paginated PDF statement.
 
 You sign in with an account, and your sessions are stored on a server so they
 follow you between devices and browsers. Each account's data is private to that
-account — there is no sharing between accounts.
+account, except that the owner of a finished session can share an invite link
+or QR so the group's members can join it, see what they owe and say when
+they've paid, for the owner to confirm.
 
 This is a change from how Hati used to work. It was previously local-first:
 no account, no backend, everything in your browser's `localStorage`, and the
@@ -109,13 +111,15 @@ a session stays downloadable however old it gets.
 ### SOA export
 
 **Download SOA** renders a Statement of Account PDF — settlement, balances, and
-every line item — via `@react-pdf/renderer`. There are two entry points:
+every line item — via `@react-pdf/renderer`. **Finish** downloads it
+automatically, and a finished session's **Collection** card and **History**
+screen each have a **Download SOA** button.
 
-- A session's **Summary** tab exports that session, named `Hati-SOA-<today>.pdf`.
-- A closed session's **History** screen exports that session, named for the date
-  it was closed, `Hati-SOA-<closed-date>.pdf`.
+The file is named for the session, `Hati-SOA-<name>.pdf`. An unnamed session,
+or one whose name has nothing file-safe in it, is named for the date it was
+finished, `Hati-SOA-<finished-date>.pdf`.
 
-Either way the statement's "Period" header is derived from the earliest and
+In every case the statement's "Period" header is derived from the earliest and
 latest purchase date in the records it was given.
 
 The renderer is imported dynamically, so its ~1 MB never lands in the initial
