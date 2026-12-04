@@ -55,8 +55,9 @@ stop and put the question in your report instead of guessing.
    UI, because everything else follows from them.
 3. **Backend rules:**
    - Every handler authenticates with `getUserId` and returns 401 without a user.
-   - Ownership is checked explicitly, so another account's id is a 404, never a
-     silent no-op or a leak.
+   - Access is checked explicitly: an account with no relation to the session
+     gets a 404, and a participant asking for something its role doesn't allow
+     gets a 403 with a `code`, never a silent no-op or a leak.
    - Validate all input on the server, in `api/_validate.ts`. Never trust the
      client's shape.
    - Use parameterised queries (the `pool.sql` tagged template). Never build SQL

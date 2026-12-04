@@ -36,8 +36,8 @@ being split between can understand the statement without the app.
   matters for any launch plan.
 - A pitch deck exists as a private Claude artifact (ask the user for the link
   if you need it) with two unfilled placeholders: the app link on the closing slide and a future-idea bullet.
-- **Deliberately absent:** an in-app calculator (built, then scrapped), sharing
-  a session between accounts, currency selection, and offline use. Don't put
+- **Deliberately absent:** an in-app calculator (built, then scrapped),
+  currency selection, and offline use. Don't put
   these back on the roadmap without saying they were excluded on purpose and
   what's changed to make them worth reconsidering.
 
