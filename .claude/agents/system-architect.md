@@ -51,17 +51,21 @@ anything; treat what's below as pointers, not a substitute.
   migrates data needs the owner's explicit approval; schema changes must be
   idempotent and non-destructive.
 - **Security model.** Every API route authenticates (401 without a user),
-  checks ownership (another account's id is a 404), validates input on the
-  server and uses parameterised SQL. Note that read-only history is enforced by
-  the interface, not by the server.
+  checks access (the session's owner, or a participant with role-scoped access:
+  an account with no relation is a 404, a participant asking beyond its role a
+  403 with a `code`), validates input on the server and uses parameterised SQL.
+  The server, not only the interface, keeps a finished session's numbers: a
+  save to one returns 200 but stores only its name, activity time and the
+  organizer's pick.
 - **Phone and desktop.** Both must keep working; phone-only styles stay inside
   `@media (max-width: 640px)` (see `docs/mobile-breakpoints.md`).
 - **Onboarding tour.** Every step targets an element on the screen the reader is
   already on, and `data-tour` targets are never moved, renamed or duplicated.
 - **Deliberately absent** (built then scrapped, or excluded on purpose): an
-  in-app calculator, sharing a session between accounts, currency selection,
-  offline use. You may raise one if the idea really needs it, but say it was
-  excluded on purpose and why it might be worth revisiting.
+  in-app calculator, currency selection, offline use. Sharing a session
+  between accounts was on this list until joined sessions (0.11.0) lifted it.
+  You may raise one if the idea really needs it, but say it was excluded on
+  purpose and why it might be worth revisiting.
 - **Delivery.** The CI check is required on `main` only, on purpose. `stg` and
   `prod` still run the pre-accounts version, so a feature that depends on
   accounts or the database cannot reach them without a larger release effort.

@@ -57,8 +57,9 @@ tour in `OnboardingTour.tsx`.
 **API and data** (`api/`).
 - A handler that doesn't authenticate with `getUserId` and return 401 without a
   user.
-- Missing ownership check: another account's id must be a 404, never a silent
-  no-op or a leak.
+- Missing access check: an account with no relation to the session must get a
+  404, and a participant asking for something its role doesn't allow a 403
+  with a `code`, never a silent no-op or a leak.
 - Input not validated on the server in `api/_validate.ts`.
 - SQL built from strings instead of the `pool.sql` tagged template.
 - A schema change in `scripts/db/schema.sql` that isn't idempotent, or that's

@@ -22,7 +22,7 @@ Shell and touch-level changes:
   changes the page's height.
 - `layout/PlusMenu.module.css`: New's menu sits 8px above the bar's top.
 - `shared/Button` (38px), `ModeToggle` (34px options, ~42px overall),
-  `OwnerPill` (38px), `EditableCell` (44px): minimum touch-target heights.
+  `OwnerPill` (38px): minimum touch-target heights.
 - `home/DevToolsLauncher.module.css`: dev builds only. The floating dev panel's
   `max-height` leaves 84px (16px gap, the 60px bar and 8px), plus the bottom
   safe-area inset, clear above and below it, so it never reaches the nav pill.
