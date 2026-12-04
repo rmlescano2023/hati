@@ -72,7 +72,8 @@ The main places:
   Anything that drops, rewrites or migrates existing data needs the user's
   explicit approval, and the spec must say so.
 - Every API route authenticates with `getUserId` (401 without a user), checks
-  ownership explicitly (another account's id is a 404), validates input in
+  access explicitly (an account with no relation to the session is a 404, a
+  participant asking beyond its role a 403 with a `code`), validates input in
   `api/_validate.ts`, and uses the `pool.sql` template, never string-built SQL.
 - Desktop and mobile both keep working. Mobile-only styles go inside
   `@media (max-width: 640px)`; desktop doesn't change unless the requirements

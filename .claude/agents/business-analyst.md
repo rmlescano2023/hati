@@ -50,14 +50,14 @@ not a substitute.
   tab: who owes whom (`OwedMatrix`), net balances, and the final settlement,
   which cancels mutual debts. The calculations are in `src/lib/calculations.ts`.
 - **Statement:** a paginated PDF statement of account (`src/pdf/`).
-- **Accounts:** sign-in with Clerk; each account's data is private, and there
-  is no sharing between accounts.
+- **Accounts:** sign-in with Clerk; each account's data is private, except
+  that a finished session's owner can share an invite link or QR so its members
+  can join it (joined sessions).
 - **Amounts** are in Philippine pesos (₱).
 - **Deliberately absent:** an in-app calculator (built, then scrapped at the
-  user's request), sharing a session between accounts, currency selection, and
-  offline use. You can still raise one of these if feedback points to a real
-  need, but say plainly that it was excluded on purpose and why it might be
-  worth revisiting.
+  user's request), currency selection, and offline use. You can still raise
+  one of these if feedback points to a real need, but say plainly that it was
+  excluded on purpose and why it might be worth revisiting.
 
 ## What you produce
 
