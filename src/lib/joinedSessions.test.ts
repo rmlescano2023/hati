@@ -26,6 +26,7 @@ import {
   isInviteToken,
   joinAnswerFrom,
   joinFlowReady,
+  joinFlowStarts,
   joinOffered,
   joinPreselect,
   joinReadOnlyLine,
@@ -300,26 +301,32 @@ describe('joinStage', () => {
   });
 });
 
-describe('joinFlowReady', () => {
-  const ready = {
-    pending: true,
-    loaded: true,
-    profileStatus: 'ready',
-    phase: 'off',
-    practice: false,
-  };
+describe('joinFlowStarts', () => {
+  const start = { pending: true, phase: 'off', practice: false };
 
-  it('is true once everything has loaded and nothing else is showing', () => {
-    expect(joinFlowReady(ready)).toBe(true);
-    expect(joinFlowReady({ ...ready, profileStatus: 'error' })).toBe(true);
+  it('starts without waiting for the load', () => {
+    expect(joinFlowStarts(start)).toBe(true);
   });
 
-  it('waits for the sessions, the profile, the phase and the practice', () => {
-    expect(joinFlowReady({ ...ready, pending: false })).toBe(false);
-    expect(joinFlowReady({ ...ready, loaded: false })).toBe(false);
-    expect(joinFlowReady({ ...ready, profileStatus: 'loading' })).toBe(false);
-    expect(joinFlowReady({ ...ready, phase: 'intro' })).toBe(false);
-    expect(joinFlowReady({ ...ready, practice: true })).toBe(false);
+  it('not with nothing waiting, over the welcome or tour, or in a practice', () => {
+    expect(joinFlowStarts({ ...start, pending: false })).toBe(false);
+    expect(joinFlowStarts({ ...start, phase: 'intro' })).toBe(false);
+    expect(joinFlowStarts({ ...start, phase: 'running' })).toBe(false);
+    expect(joinFlowStarts({ ...start, phase: 'done' })).toBe(false);
+    expect(joinFlowStarts({ ...start, practice: true })).toBe(false);
+  });
+});
+
+describe('joinFlowReady', () => {
+  it('is true once the sessions and the profile have loaded, even with a failed profile', () => {
+    expect(joinFlowReady({ loaded: true, profileStatus: 'ready' })).toBe(true);
+    expect(joinFlowReady({ loaded: true, profileStatus: 'error' })).toBe(true);
+  });
+
+  it('waits for the sessions and the profile', () => {
+    expect(joinFlowReady({ loaded: false, profileStatus: 'loading' })).toBe(false);
+    expect(joinFlowReady({ loaded: false, profileStatus: 'ready' })).toBe(false);
+    expect(joinFlowReady({ loaded: true, profileStatus: 'loading' })).toBe(false);
   });
 });
 
