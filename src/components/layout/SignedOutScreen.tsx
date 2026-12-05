@@ -18,8 +18,8 @@ export function SignedOutScreen() {
         <HatiLogo className={styles.logo} />
         <h1 className={styles.title}>Hati</h1>
         <p className={styles.subtitle}>
-          Track shared purchases and see who owes what. Sign in to reach your sessions from any
-          device.
+          Track shared purchases and see who owes what.
+          {!invited && ' Sign in to reach your sessions from any device.'}
         </p>
         {invited && (
           <p className={styles.invited}>

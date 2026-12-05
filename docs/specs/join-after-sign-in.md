@@ -22,6 +22,11 @@ Two changes, both decided by the owner on 2026-12-06:
    alongside the first load, and the outcome waits behind "Checking…" until the sessions and the
    profile are in. BR-G1 is amended.
 
+Owner addition, 2026-12-06 (after the build check): with an invite waiting, the sign-in screen's
+subtitle drops "Sign in to reach your sessions from any device." (`SignedOutScreen.tsx`), because
+the invited line below it says the same. AC-5.1 is amended to match. Without an invite nothing
+changes.
+
 Both amendments are written into `docs/specs/joined-sessions-requirements.md` itself (section 13).
 
 ### 1.1 What the cause checks showed

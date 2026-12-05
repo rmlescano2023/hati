@@ -107,7 +107,8 @@ As an organizer, I want to free up a member someone joined as by mistake, so tha
 - AC-4.6 Given the removal fails, then the row stays and the dialog says "Couldn't remove {member}. Try again."
 
 **US-5. A member opens the link while signed out** (I-4, E1)
-- AC-5.1 Given I'm signed out and open `…/?join={token}`, then the address bar loses `?join=…` right away, and the sign-in screen shows one extra line: "Sign in or create an account to join the session you were invited to."
+- AC-5.1 *(Amended 2026-12-06 by the owner, `docs/specs/join-after-sign-in.md`.)* Given I'm signed out and open `…/?join={token}`, then the address bar loses `?join=…` right away, and the sign-in screen shows one extra line, and its subtitle drops the sentence about reaching my sessions from any device, so the two don't repeat each other: "Sign in or create an account to join the session you were invited to."
+  - *Was:* "…the sign-in screen shows one extra line: \"Sign in or create an account to join the session you were invited to.\""
 - AC-5.2 Given I sign in, or create an account, within an hour, including through Google or an email link opened in a new tab, then the app opens with the join dialog (US-6). If more than an hour passes, the app opens normally and I need to open the link again.
 - AC-5.3 *(Amended 2026-12-06 by the owner, `docs/specs/join-after-sign-in.md`.)* The link is used up only when its flow ends: I join or land on the session, or close any of its dialogs (Cancel, Close, OK or Escape), whatever it said (a dead link, my own session, one I already track, everyone joined or paid). Refreshing or reopening the app before that, within the hour, shows the flow again ("Checking the invite link…", then its dialog). Once it has ended, a refresh doesn't open it again. Nothing joins without the Join tap (BR-J5).
   - *Was:* "Refreshing the page after the join dialog appeared doesn't open it a second time."
