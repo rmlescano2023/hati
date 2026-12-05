@@ -92,11 +92,20 @@ export function peekJoin(storage: JoinStorage | null, now: number): string | nul
   }
 }
 
-export function clearJoin(storage: JoinStorage | null): void {
+/**
+ * Removes the stash, but only while it still holds `raw`: a link opened in another tab since has
+ * replaced it, and is that tab's to use up. Its age doesn't matter, so an expired copy goes too.
+ */
+export function clearJoin(storage: JoinStorage | null, raw: string): void {
   try {
-    storage?.removeItem(JOIN_STASH_KEY);
+    const text = storage?.getItem(JOIN_STASH_KEY);
+    if (!text) return;
+    const stash: unknown = JSON.parse(text);
+    if (typeof stash === 'object' && stash !== null && (stash as { raw?: unknown }).raw === raw) {
+      storage?.removeItem(JOIN_STASH_KEY);
+    }
   } catch {
-    // Nothing to clear if the storage can't be reached.
+    // Nothing to clear if the storage can't be reached or the stash can't be read.
   }
 }
 
