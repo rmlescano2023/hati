@@ -221,18 +221,20 @@ export function joinStage(answer: JoinAnswer): JoinStage {
 }
 
 /**
- * Whether the join dialog may open now: a link is waiting, the sessions and the profile have
- * loaded (the preselect needs both), no welcome, tour or other prompt is open, and the user isn't
- * in a practice session. A profile that failed to load still lets it run, without a preselect.
+ * Whether an invite link's flow may start: one is waiting, no welcome, tour or sign-off is up, and
+ * the user isn't in a practice. It doesn't wait for the first load: "Checking…" shows at once and
+ * the link is checked meanwhile (BR-G1 as amended).
  */
-export const joinFlowReady = (s: {
-  pending: boolean;
-  loaded: boolean;
-  profileStatus: string;
-  phase: string;
-  practice: boolean;
-}): boolean =>
-  s.pending && s.loaded && s.profileStatus !== 'loading' && s.phase === 'off' && !s.practice;
+export const joinFlowStarts = (s: { pending: boolean; phase: string; practice: boolean }): boolean =>
+  s.pending && s.phase === 'off' && !s.practice;
+
+/**
+ * Whether the flow may show what the link came to: the sessions and the profile have loaded,
+ * because the preselect, "own" and "already" read them. A profile that failed to load still lets it
+ * through, without a preselect.
+ */
+export const joinFlowReady = (s: { loaded: boolean; profileStatus: string }): boolean =>
+  s.loaded && s.profileStatus !== 'loading';
 
 /**
  * Whether "New Collection" is offered now: the sessions have loaded, the profile is ready
