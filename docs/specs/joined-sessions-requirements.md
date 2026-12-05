@@ -107,9 +107,11 @@ As an organizer, I want to free up a member someone joined as by mistake, so tha
 - AC-4.6 Given the removal fails, then the row stays and the dialog says "Couldn't remove {member}. Try again."
 
 **US-5. A member opens the link while signed out** (I-4, E1)
-- AC-5.1 Given I'm signed out and open `…/?join={token}`, then the address bar loses `?join=…` right away, and the sign-in screen shows one extra line: "Sign in or create an account to join the session you were invited to."
+- AC-5.1 *(Amended 2026-12-06 by the owner, `docs/specs/join-after-sign-in.md`.)* Given I'm signed out and open `…/?join={token}`, then the address bar loses `?join=…` right away, and the sign-in screen shows one extra line, and its subtitle drops the sentence about reaching my sessions from any device, so the two don't repeat each other: "Sign in or create an account to join the session you were invited to."
+  - *Was:* "…the sign-in screen shows one extra line: \"Sign in or create an account to join the session you were invited to.\""
 - AC-5.2 Given I sign in, or create an account, within an hour, including through Google or an email link opened in a new tab, then the app opens with the join dialog (US-6). If more than an hour passes, the app opens normally and I need to open the link again.
-- AC-5.3 Refreshing the page after the join dialog appeared doesn't open it a second time.
+- AC-5.3 *(Amended 2026-12-06 by the owner, `docs/specs/join-after-sign-in.md`.)* The link is used up only when its flow ends: I join or land on the session, or close any of its dialogs (Cancel, Close, OK or Escape), whatever it said (a dead link, my own session, one I already track, everyone joined or paid). Refreshing or reopening the app before that, within the hour, shows the flow again ("Checking the invite link…", then its dialog). Once it has ended, a refresh doesn't open it again. Nothing joins without the Join tap (BR-J5).
+  - *Was:* "Refreshing the page after the join dialog appeared doesn't open it a second time."
 
 **US-6. A member joins** (I-1, I-4)
 As a member, I want to pick who I am in the session once, so that my lines follow me.
@@ -433,7 +435,8 @@ As a member who owes money, I want to say I've paid, so that the person I paid c
 ## Onboarding: the tour, the guides, offers and What's new
 
 **Ordering for a link opened at sign-in (all PRs from PR 1)**
-- **BR-G1** The join flow (checking, the join dialog, or its outcome message) runs once the first load has landed and the profile has loaded, and goes before anything else: the welcome, What's new, a guide offer and "Already settled?" all wait until it closes. They are held, not lost.
+- **BR-G1** *(Amended 2026-12-06 by the owner, `docs/specs/join-after-sign-in.md`.)* The join flow starts as soon as the signed-in app appears: "Checking the invite link…" shows at once, over "Loading your sessions…" if the first load hasn't landed, and can be cancelled as before. Its dialog or outcome message waits behind "Checking…" until the first load has landed and the profile has loaded. If the first load fails, the flow steps aside so the page's "Try again" can be reached, and comes back once a load succeeds. It never opens in a practice session. It goes before anything else: the welcome, What's new, a guide offer and "Already settled?" all wait until it closes. They are held, not lost.
+  - *Was:* "The join flow (checking, the join dialog, or its outcome message) runs once the first load has landed and the profile has loaded, and goes before anything else: the welcome, What's new, a guide offer and \"Already settled?\" all wait until it closes. They are held, not lost."
 - **BR-G2** When the join flow closes, the usual sequence carries on, on the screen it landed on. A brand-new account gets "Welcome to Hati!" and the tour as today, which starts from Home and comes back to Collection at its "Track who has paid" step. A returning account gets What's new if it's due.
 - **BR-G3** The join flow counts as the visit's one-time prompt (BR-TG8). Landing on Collection after joining therefore never brings the Collection guide's offer on that same visit; it can come on a later visit.
 - **BR-G4** "Already settled?" doesn't open over the join flow (it adds to `canAsk`'s conditions), and is judged afresh after it.

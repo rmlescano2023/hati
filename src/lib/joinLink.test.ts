@@ -76,8 +76,29 @@ describe('the stash', () => {
   it('is removed by clearJoin', () => {
     const storage = memoryStorage();
     stashJoin(storage, 'tok', T0);
-    clearJoin(storage);
+    clearJoin(storage, 'tok');
     expect(peekJoin(storage, T0)).toBeNull();
+  });
+
+  it("keeps a different link's stash", () => {
+    const storage = memoryStorage();
+    stashJoin(storage, 'other', T0);
+    clearJoin(storage, 'tok');
+    expect(peekJoin(storage, T0)).toBe('other');
+  });
+
+  it("removes this link's stash after the hour too", () => {
+    const storage = memoryStorage();
+    stashJoin(storage, 'tok', T0);
+    clearJoin(storage, 'tok');
+    expect(storage.data.has(JOIN_STASH_KEY)).toBe(false);
+  });
+
+  it('leaves an unreadable stash alone', () => {
+    const storage = memoryStorage();
+    storage.setItem(JOIN_STASH_KEY, 'not json');
+    clearJoin(storage, 'tok');
+    expect(storage.data.has(JOIN_STASH_KEY)).toBe(true);
   });
 
   it('treats an unreadable stash as none', () => {
@@ -91,10 +112,10 @@ describe('the stash', () => {
   it('never throws on a blocked or missing storage', () => {
     expect(() => stashJoin(throwingStorage, 'tok', T0)).not.toThrow();
     expect(peekJoin(throwingStorage, T0)).toBeNull();
-    expect(() => clearJoin(throwingStorage)).not.toThrow();
+    expect(() => clearJoin(throwingStorage, 'tok')).not.toThrow();
     expect(() => stashJoin(null, 'tok', T0)).not.toThrow();
     expect(peekJoin(null, T0)).toBeNull();
-    expect(() => clearJoin(null)).not.toThrow();
+    expect(() => clearJoin(null, 'tok')).not.toThrow();
   });
 });
 
@@ -115,6 +136,45 @@ describe('main.tsx', () => {
     expect(render).toBeGreaterThan(-1);
     expect(stash).toBeLessThan(render);
     expect(strip).toBeLessThan(render);
+  });
+});
+
+describe('App.tsx and the join flow', () => {
+  const source = readFileSync(resolve(__dirname, '../App.tsx'), 'utf8');
+  const count = (text: string) => source.split(text).length - 1;
+
+  it('starts without clearing the stash or waiting for the load', () => {
+    const from = source.indexOf('if (join === null || join.started) return;');
+    const to = source.indexOf('const closeJoin = (');
+    expect(from).toBeGreaterThan(-1);
+    expect(to).toBeGreaterThan(from);
+    const start = source.slice(from, to);
+    expect(start).not.toContain('clearJoin(');
+    expect(start).not.toContain('sync.loaded');
+  });
+
+  it('clears the stash only when the flow ends', () => {
+    expect(count('clearJoin(')).toBe(1);
+    const from = source.indexOf('const closeJoin = (');
+    const to = source.indexOf('const focusAfterJoin');
+    expect(source.indexOf('clearJoin(')).toBeGreaterThan(from);
+    expect(source.indexOf('clearJoin(')).toBeLessThan(to);
+  });
+
+  it("clears only a stashed flow's link", () => {
+    expect(count('stashed: true')).toBe(1);
+    expect(count('stashed: false')).toBe(1);
+  });
+
+  it('draws one keyed flow in both the loading and the main return', () => {
+    expect(count('<JoinFlow')).toBe(1);
+    expect(count('key="join-flow"')).toBe(1);
+    expect(count('{joinFlow}')).toBe(2);
+    const loading = source.indexOf('Loading your sessions…');
+    const first = source.indexOf('{joinFlow}');
+    const mainReturn = source.lastIndexOf('return (');
+    expect(first).toBeGreaterThan(loading);
+    expect(first).toBeLessThan(mainReturn);
   });
 });
 

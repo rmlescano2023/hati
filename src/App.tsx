@@ -47,7 +47,7 @@ import {
   screenToPath,
   type RealScreen,
 } from './lib/route';
-import { joinFlowReady, joinOffered } from './lib/joinedSessions';
+import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
@@ -221,18 +221,20 @@ export default function App() {
   const fixPending = useRef(false);
   /** Remounts Collection when a join lands while it is already up, the one same-screen arrival. */
   const [collectionMount, setCollectionMount] = useState(0);
-  /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog runs. */
+  /** The invite link waiting to be checked, from `main.tsx`'s stash; `started` once its flow is on screen. */
   const [join, setJoin] = useState<{
     raw: string;
     started: boolean;
+    /** From the stash, so ending the flow uses the stash up. The paste dialog's flow never touches it. */
+    stashed: boolean;
     /** Set when the flow began in "New Collection": the control to give focus back to if it ends without landing. */
     returnTo?: JoinOpener;
   } | null>(() => {
     // A pure read, so StrictMode's second run of this initialiser is harmless. The stash is
-    // cleared when the flow starts rather than here, so a refresh while "Loading your sessions…"
-    // still gets the dialog, and one after it appeared doesn't (AC-5.3).
+    // cleared when the flow ends, not when it starts, so a reload, a sign-in redirect or a closed
+    // tab before then brings the flow back within the hour (AC-5.3 as amended).
     const raw = peekJoin(browserStorage(), Date.now());
-    return raw === null ? null : { raw, started: false };
+    return raw === null ? null : { raw, started: false, stashed: true };
   });
   /** "New Collection" is open, with the control to give focus back to when it ends without landing. */
   const [joinPaste, setJoinPaste] = useState<{ returnTo: JoinOpener } | null>(null);
@@ -387,22 +389,14 @@ export default function App() {
     if (firstLogin && !joinActive) setPhase((current) => (current === 'off' ? 'intro' : current));
   }, [firstLogin, joinActive]);
 
-  // The join dialog opens once the sessions and the profile have loaded and nothing else is open.
+  // The join flow starts as soon as the signed-in app is up and nothing else is open. Its outcome
+  // waits for the first load inside `JoinFlow` (BR-G1).
   useEffect(() => {
     if (join === null || join.started) return;
-    if (
-      joinFlowReady({
-        pending: true,
-        loaded: sync.loaded,
-        profileStatus: profile.status,
-        phase,
-        practice: screen.kind === 'practice',
-      })
-    ) {
-      clearJoin(browserStorage());
+    if (joinFlowStarts({ pending: true, phase, practice: screen.kind === 'practice' })) {
       setJoin({ ...join, started: true });
     }
-  }, [join, sync.loaded, profile.status, phase, screen.kind]);
+  }, [join, phase, screen.kind]);
 
   /**
    * Ends the join flow. Null stays where the user is (Cancel, Close, OK and Escape). Otherwise it
@@ -411,6 +405,8 @@ export default function App() {
   const closeJoin = (
     to: { openSessionId: string; announce?: string; arrival?: 'finish' | 'join' | 'open' } | null,
   ) => {
+    // The flow has ended, whatever it came to, so the link is used up (AC-5.3).
+    if (join?.stashed) clearJoin(browserStorage(), join.raw);
     // A join that began in "New Collection" gives focus back to the control it was opened from.
     if (to === null && join?.returnTo) focusAfterJoin.current = join.returnTo;
     setJoin(null);
@@ -893,6 +889,20 @@ export default function App() {
   const [hasLoaded, setHasLoaded] = useState(false);
   if (!hasLoaded && sync.status !== 'loading') setHasLoaded(true);
 
+  // The invite's flow is drawn over "Loading your sessions…" too, so "Checking…" shows as soon as
+  // the app is up (BR-G1). It's one keyed element in `<main>` in both returns, so React keeps the
+  // same flow when the load lands, and the link isn't checked twice. A failed first load puts the
+  // flow aside until a load succeeds, because the modal would cover the banner's "Try again".
+  const joinFlow =
+    join?.started && !(sync.status === 'error' && !sync.loaded) ? (
+      <JoinFlow
+        key="join-flow"
+        raw={join.raw}
+        ready={joinFlowReady({ loaded: sync.loaded, profileStatus: profile.status })}
+        onClose={closeJoin}
+      />
+    ) : null;
+
   // Nothing can be shown until the first load lands; an empty app would read
   // as lost data rather than as data still on its way. A later reload on
   // Collection, from "Try again" after a failed payment, keeps the page up, so
@@ -910,6 +920,7 @@ export default function App() {
           <span className={styles.spinner} aria-hidden="true" />
           Loading your sessions…
         </div>
+        {joinFlow}
       </PageShell>
     );
   }
@@ -1028,7 +1039,7 @@ export default function App() {
           }}
         />
       )}
-      {join?.started && <JoinFlow raw={join.raw} onClose={closeJoin} />}
+      {joinFlow}
       {joinPaste !== null && (
         <JoinSessionDialog
           onCancel={() => {
@@ -1038,7 +1049,7 @@ export default function App() {
           onInvite={(token) => {
             // Straight to a started flow: the user is signed in and everything has loaded, so
             // there is no stash and no address change.
-            setJoin({ raw: token, started: true, returnTo: joinPaste.returnTo });
+            setJoin({ raw: token, started: true, stashed: false, returnTo: joinPaste.returnTo });
             setJoinPaste(null);
           }}
         />
