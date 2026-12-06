@@ -41,6 +41,7 @@ export function MemberList({ staged, savedEdit, onClearAll }: Props) {
     // to stop the dialog opening for a name that is already in the group.
     if (members.some((m) => compareNames(m, name) === 0)) {
       setError(`${name} is already in the group.`);
+      setDraft('');
       return;
     }
     // Nothing to offer means nothing to ask, so the member goes straight in.
@@ -57,6 +58,7 @@ export function MemberList({ staged, savedEdit, onClearAll }: Props) {
     // dialog was open.
     if (!addMember(name, include)) {
       setError(`${name} is already in the group.`);
+      setDraft('');
       return;
     }
     setError('');
