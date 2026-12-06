@@ -27,7 +27,8 @@ pay" section under Net Balances. A debtor's "You owe" line in Collection gets a 
 that shows the same details.
 
 Each user keeps up to 3 methods of their own in Profile. Saved contacts hold details for people who
-aren't on Hati.
+aren't on Hati. In those lists, and on Track C's Friends on Hati, numbers are masked until the user
+taps Show (owner answer 3, AC-M1 to AC-M8). The "How to pay" dialog and the SOA show them in full.
 
 The QR encoder grows from version 10 to version 18, so real QR Ph payloads (up to 512 characters)
 can be redrawn. No amount changes anywhere.
@@ -37,6 +38,11 @@ Owner overrides carried through:
 - **QR uploads accept QR Ph only, with a valid CRC.**
 - **Details are snapshotted at Finish.**
 - **Saving back targets the matched contact's id** (N2).
+- **Numbers are masked in lists only** (owner answer 3, 2026-12-07). This track owns the mask
+  helpers, Profile's list, the contact editor's list and Saved contacts. Track C uses the helpers
+  on Friends on Hati. **Masking is display only: it is not access control.** The server's privacy
+  filter (architect 5.4, BR-SD6) is unchanged, and the full numbers still reach every browser that
+  is allowed them, as before. Nothing in the API changes for it.
 
 ## 2. Layers touched
 
@@ -220,6 +226,19 @@ export const PROVIDER_LABEL: Record<EwalletProvider, string> = { gcash: 'GCash',
 - `formatMobile('09171234567')` is `'0917 123 4567'` (4, 3 and 4 digits).
 - `formatAccountNumber(digits)` groups in fours from the left, with spaces.
 
+**Masked display** (owner answer 3; next to the two formatters above, in the same file):
+- `MASK = '•'` (U+2022).
+- `maskAccountNumber(digits)` is `formatAccountNumber(digits)` with every digit except the last 4
+  replaced by `MASK`, keeping the spaces (AC-M1):
+  - `'123456789012'` → `'•••• •••• 9012'`;
+  - `'1234567890'` → `'•••• ••78 90'`, since the grouping still runs from the left;
+  - a 4-digit number shows in full: `'1234'` → `'1234'`.
+- `maskMobile(mobile)` keeps the first 4 and the last 4 digits and masks the 3 between (AC-M2):
+  `'09171234567'` → `'0917 ••• 4567'`.
+- Both take the stored, normalised value. Neither is used anywhere a payer pays from: the "How to
+  pay" dialog, the SOA, Copy and the method editor's fields always use the full value (AC-M6,
+  AC-M7).
+
 **The QR Ph check:**
 - `qrProblem(text)` returns `null` (fine), `'notPayment'` or `'tooLong'`, in this order:
   1. any character outside printable ASCII (0x20 to 0x7E) is `'notPayment'`;
@@ -294,10 +313,18 @@ The upload messages (AC-F3.3) are `QR_UPLOAD_MESSAGES`, verbatim:
 | `tooLarge` | "That image is too large. Try a screenshot of the QR instead." |
 | `readerFailed` | "Couldn't load the QR reader. Check your connection and try again." |
 
-**Summary text** (`methodSummary(m)`), used by Finish rows, Profile and contacts:
-- ewallet: `GCash · 0917 123 4567`;
-- bank: `{bank} · {formatAccountNumber}`;
-- qr: `{label} · QR code`.
+**Summary text** (`methodSummary(m, masked = false)`), used by Finish rows, Profile and contacts:
+- ewallet: `GCash · 0917 123 4567`, masked `GCash · 0917 ••• 4567`;
+- bank: `{bank} · {formatAccountNumber}`, masked `{bank} · {maskAccountNumber}`;
+- qr: `{label} · QR code`, the same either way.
+
+The provider, bank and label are never masked (AC-M3). Finish rows always pass `masked = false`
+(the Finish dialog isn't one of the masked lists; S24).
+
+`showLabel(m)`, the `aria-label` of a method's Show button (AC-M8):
+- ewallet: `Show the GCash number` (or Maya);
+- bank: `Show the {bank} number`;
+- qr: `Show the {label} QR`.
 
 `copyText(m)` is the digits a Copy button copies: `m.mobile` or `m.accountNumber`.
 
@@ -503,9 +530,20 @@ already is.
 ### 6.3 `MethodList` and `MethodDetails`
 
 **`MethodList`:**
-- props: `methods`, `onChange(methods)`, and `addLabel` (default "Add payment method");
+- props: `methods`, `onChange(methods)`, `addLabel` (default "Add payment method"), and
+  `masked: boolean` (required, so each caller decides):
+  - `true` in Profile (6.6) and the contact editor (6.7);
+  - `false` in Finish's `PayDetailsDialog` (6.4).
 - each method is one row:
-  - `methodSummary`;
+  - `methodSummary(m, masked && !shown.has(m.id))`;
+  - **when `masked`** (AC-M3 to AC-M5, AC-M8), a toggle per method, after the summary:
+    - a non-QR method: visible text "Show" / "Hide", `aria-label={showLabel(m)}`,
+      `aria-pressed={shown.has(m.id)}`; pressed, the summary shows the full number;
+    - a QR method: visible text "Show QR" / "Hide QR", the same attributes; pressed, `QrCode` of
+      `m.qr` shows under the row at `min(240px, 100%)`;
+    - `shown` is local state (`Set<string>` of method ids), so it starts empty every time the
+      dialog mounts, and nothing is stored (AC-M5);
+  - Edit opens `MethodDialog` with the full values (AC-M6), whatever the toggle says;
   - the first carries a "Preferred" chip;
   - every other has "Make preferred", which moves it to the top and keeps the others' order;
   - Edit opens `MethodDialog`;
@@ -520,7 +558,15 @@ already is.
   - `member` (for labels);
   - `preferredTag: boolean`;
   - `actions?: boolean`, which shows Copy and Save QR;
+  - `masked?: boolean`, for Track C's friend rows. `HowToPayDialog` never passes it (AC-M7).
 - read-only, used by `HowToPayDialog` and by Track C's friend rows;
+- **when `masked`** (AC-M1 to AC-M5, AC-M8):
+  - one per-person toggle above the blocks, shown when any method has a number: text "Show" /
+    "Hide", `aria-label={`Show ${member}'s numbers`}`, `aria-pressed`; until pressed, numbers use
+    `maskAccountNumber` / `maskMobile`;
+  - each QR block shows its heading and account name, with the image replaced by a per-method
+    toggle "Show QR" / "Hide QR" (`aria-label={showLabel(m)}`, `aria-pressed`);
+  - the state is local, so it resets whenever the dialog closes and opens again;
 - one block per method:
   - a heading: `GCash`, `Maya`, "Bank transfer" or `QR · {label}`;
   - "Preferred" on the first, when `preferredTag` and there are 2 or more;
@@ -535,6 +581,10 @@ already is.
     "Couldn't copy. Select the number and copy it yourself." shows (`role="alert"`). This is the
     `InviteMembersDialog` copy pattern.
 - **Save QR** uses `saveQrFile`.
+
+**Toggle styling** (both components): `Button variant="ghost" size="sm"`; inside
+`@media (max-width: 640px)` the toggles get `min-height: 44px` (AC-M8). Desktop keeps the small
+button.
 
 **`saveQrFile`** (add to `src/components/collection/saveQr.ts`):
 
@@ -612,8 +662,8 @@ An unedited Found row has no checkbox (AC-F1.15).
 
 **Edit and Add details** open `PayDetailsDialog`:
 - props: `member`, `methods`, `onSave(methods)`, `onCancel`;
-- it is `ModalDialog` (not a form) with the title "Payment details for {member}", a `MethodList`,
-  and Cancel and Save buttons;
+- it is `ModalDialog` (not a form) with the title "Payment details for {member}", a `MethodList`
+  with `masked={false}` (S24), and Cancel and Save buttons;
 - it renders as a **sibling** of the Finish `ModalDialog`. `FinishSessionDialog` returns a fragment;
   the editor is outside the `<form>` (A2, AC-F1.12).
 - Save sets the `edited` override with `save: true`. A friend-based row gets `save: false`, and its
@@ -682,7 +732,8 @@ PayTo | null` parameter before `onSettled`. `SessionWorkspace`'s `onClosed` type
 **Layout:** a new `section` below "Other names you go by":
 - heading "Payment details";
 - the help line (US-F3.2), verbatim;
-- `MethodList` over local state `methods`, which starts from `profile.payMethods`.
+- `MethodList masked` over local state `methods`, which starts from `profile.payMethods`. Numbers
+  are masked, each method has its Show toggle, and Edit shows the full values (AC-M1 to AC-M6).
 
 **Save** (AC-F3.10):
 1. Run the existing names save first.
@@ -719,7 +770,11 @@ Props: none. It uses `useContacts()`.
 - **Each contact** (AC-F3.13):
   - its name;
   - "Also goes by {joinNames(nicknames)}" when it has nicknames;
-  - `methodSummary` of the preferred method, or "No payment details yet.";
+  - `methodSummary(preferred, !shown)` of the preferred method, or "No payment details yet.";
+  - when the preferred method has a number, a per-contact toggle "Show" / "Hide",
+    `aria-label="Show {name}'s numbers"`, `aria-pressed`; when it is a QR, "Show QR" / "Hide QR"
+    (`aria-label="Show {name}'s QR"`) reveals `QrCode` under the row at `min(240px, 100%)`. Local
+    state per row, so all are masked again when the Friends dialog reopens (AC-M1 to AC-M5, AC-M8);
   - Edit and Delete (`aria-label` "Edit {name}" and "Delete {name}").
 - **Empty:** the AC-F3.12 text, verbatim, and the Add button.
 - **Loading:** "Loading your saved contacts…".
@@ -730,7 +785,7 @@ Props: none. It uses `useContacts()`.
   - Name (required): `normaliseProfileName` must keep it, else "Add a name.";
   - Other names: copy the "Add a name" and remove pattern from `ProfileForm`, up to
     `NICKNAMES_MAX`;
-  - `MethodList`;
+  - `MethodList masked` (AC-M4, AC-M6);
   - Save calls `contacts.save([contact])`:
     - `name_taken`: "You already have a contact named {name}." under Name (AC-F3.15);
     - `too_many_contacts`: "You can save up to 200 contacts." (AC-F3.16);
@@ -878,6 +933,9 @@ Vitest files and what they prove. Write each new test first where practical.
 | AC-F1.22 to AC-F1.27, AC-F1.28a | `src/pdf/SoaDocument.test.ts`: no `payTo` → no "How to pay" text and page 1's tree equal to today's; with `payTo` the section follows Net Balances; receivers in order; "Preferred" only with 2 or more; bank in fours, mobile spaced; a QR `Path` equal to `qrPath(encodeQr(text))`; each receiver block has `wrap={false}`; the heading's wrapper holds the first receiver |
 | Tour targets | `targets.test.ts`, `steps.test.ts`, `guides/guides.test.ts` pass |
 | Practice never saves | `guides/guides.test.ts` "practice isolation" is unchanged and passes |
+| AC-M1, AC-M2, AC-M3 (helpers) | `src/lib/payMethods.test.ts`: `maskAccountNumber` on 12, 10, 5 and 4 digits; `maskMobile`; `methodSummary(m, true)` for each type keeps provider, bank and label; `showLabel` per type |
+| AC-M3, AC-M4, AC-M8 (first render) | `src/components/payments/MethodList.test.ts` **(new**, `renderToStaticMarkup`): with `masked`, no full number appears, every toggle has its `aria-label` and `aria-pressed="false"`, and a QR method shows its label and no QR `svg`; with `masked={false}`, full numbers and no toggles |
+| AC-M7 | `src/components/payments/MethodDetails.test.ts` **(new**, static): without `masked`, full numbers and the QR; with `masked`, `•` and a "Show {member}'s numbers" toggle |
 
 **Checks for the ui-ux-tester** (phone 375px and desktop), with `npm run dev:full` and
 two `+clerk_test` accounts:
@@ -890,6 +948,7 @@ two `+clerk_test` accounts:
 | AC-F1.29 to AC-F1.35 | The link on the joined debtor's and the organizer's You owe lines; absent on paid, waiting, Owed to you and History lines; Copy and Copied; the forced copy failure selects the number; Save QR shares on the phone and downloads on desktop |
 | AC-F3.1 to AC-F3.11 | Method editor messages; upload a Hati invite QR → "This isn't a payment QR…"; upload a real bank QR → preview and the name prefilled; Profile Make preferred, Remove, the 3 cap |
 | AC-F3.12 to AC-F3.17 | Saved contacts, once Track C mounts it |
+| AC-M1 to AC-M8 | Profile and the contact editor show masked numbers; Show and Show QR reveal and hide; closing and reopening masks again; Edit shows full values; Saved contacts' per-contact Show; How to pay and the SOA still show everything; toggles 44px tall at 375px; VoiceOver reads the label and pressed state |
 | Section 10 edge cases | 10+ receivers scroll in Finish with the button reachable; 320px phone with long names |
 
 Test rows on Neon `main` are deleted afterwards by exact id: the tester's own sessions and contacts,
@@ -906,6 +965,8 @@ For the documentation-engineer:
 - **Data model:** the `pay_to` snapshot rule.
 - **User docs:** how-to topics for adding payment details, "How to pay" on the SOA and in
   Collection, and saved contacts.
+- **Masking** (owner answer 3): where numbers are masked and where they aren't, and that it is
+  display only, not a privacy control.
 - **The QR encoder's range** (versions 1 to 18) and the regenerated fixtures procedure (this spec,
   section 5.3).
 - `docs/mobile-breakpoints.md`: the Finish rows' phone stacking.
@@ -969,4 +1030,8 @@ uat ship. This track doesn't touch `package.json`.
 
 ## 13. Decisions for the user
 
-None for this track. Its assumptions are S4, S6, S7 and S12 to S16 in the report.
+None for this track. Its assumptions are S4, S6, S7, S12 to S16 and S24 in the report.
+
+S24: the Finish dialog isn't one of the masked lists, so its rows and its "Payment details for
+{member}" editor show full numbers. It is where the organizer checks what the SOA will print in
+full.

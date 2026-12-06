@@ -386,7 +386,7 @@ payment method" button.
 
 **AC-F3.8** Given 1 to 3 methods, then each shows as a one-line summary with Edit and Remove; the
 first carries "Preferred"; every other one has "Make preferred", which moves it to the top and keeps
-the others' order.
+the others' order. Numbers in the summaries are masked (owner answer 3, AC-M1 to AC-M8).
 
 **AC-F3.9** Given 3 methods, then "Add payment method" is replaced by *"You can save up to 3."*
 
@@ -409,7 +409,8 @@ of people who aren't on Hati, and Hati fills them in when you finish a session. 
 Finish show up here too."* and an "Add contact" button.
 
 **AC-F3.13** Given contacts, then they are listed alphabetically, each with its name, "Also goes by
-…" when it has nicknames, and the preferred method's summary, with Edit and Delete.
+…" when it has nicknames, and the preferred method's summary, with Edit and Delete. Numbers are
+masked (owner answer 3, AC-M1 to AC-M8).
 
 **AC-F3.14** Given "Add contact" or Edit, then the contact editor asks for Name (required, tidied
 the same way as a profile name), Other names (nicknames, added and removed as in Profile) and 0 to 3
@@ -568,7 +569,8 @@ where noted:
 1. **Requests:** each incoming request: "{name} wants to be friends", with Accept and Decline (same
    behaviour as AC-F2.19 to AC-F2.22).
 2. **Your friends:** alphabetical. Each: name, "Also goes by …" when they have nicknames, "Friends
-   since {date}", and their payment details, read-only, collapsed behind "Show payment details"
+   since {date}", and their payment details, read-only, with numbers masked (owner answer 3),
+   collapsed behind "Show payment details"
    (or *"No payment details yet."*), and a quiet "Remove friend" (US-F4.7).
 3. **Sent requests:** each: name and "Requested".
 4. **People you may know:** suggestions (BR-FR3), each with "Add friend".
@@ -1138,8 +1140,8 @@ Foundation already creates.
 
 ## 14. Owner answers (2026-12-07)
 
-Both questions the analyst raised were answered by the owner on 2026-12-07. No questions remain
-open.
+Both questions the analyst raised were answered by the owner on 2026-12-07, and the owner added a
+third decision the same day (masking, item 3). No questions remain open.
 
 1. **Who is a receiver.** *Asked:* should "How to pay" list everyone owed on a Final Settlement line,
    rather than only people with a positive net balance? Hati's settlement cancels mutual debts but
@@ -1163,3 +1165,43 @@ open.
    *Worked in:* US-F4.7 (AC-F4.31 to AC-F4.43, with a confirmation, A16), AC-F4.6, the Friends page
    layout (US-F4.1), AC-F2.23, BR-SD6, BR-FR1, BR-FR9, BR-FR11, section 10, section 11, section 12
    (A16 to A18), section 13 (Track C), N6.
+3. **Masking payment numbers in lists (owner decision, 2026-12-07).** Numbers are masked where
+   payment details are listed for looking over, and shown in full where someone is about to pay.
+   - **Masked:** the Friends page (Friends on Hati and Saved contacts, including the contact
+     editor's list of methods) and the user's own list of methods in Profile.
+   - **Unchanged, in full:** the "How to pay" dialog on a Collection line, the SOA, the method
+     editor's fields, and the Finish dialog (not a list for looking over: it is where the organizer
+     checks what the SOA will print).
+   - **Display only.** Masking hides numbers on screen; it is not access control. Who may receive
+     whose details is decided by the server (BR-SD6, BR-FR9), and that doesn't change: a friend's
+     full numbers still reach their friend's browser, as before.
+
+   **AC-M1** Given a bank account number in a masked list, then it shows only its last 4 digits, the
+   rest as dots, keeping the groups of four: `1234 5678 9012` shows as `•••• •••• 9012`.
+
+   **AC-M2** Given a mobile number in a masked list, then it shows its first 4 digits and its last
+   4, the middle as dots: `0917 123 4567` shows as `0917 ••• 4567`.
+
+   **AC-M3** Given a masked list, then the account name, the bank and the provider (GCash, Maya) show
+   in full, and a QR method shows its label with its QR image hidden behind a "Show QR" button.
+
+   **AC-M4** Given masked numbers, then a "Show" button reveals them in full: one per friend and per
+   saved contact on the Friends page, and one per method in Profile and in the contact editor.
+   Pressed again ("Hide"), it masks them again. A "Show QR" button does the same for each QR image.
+
+   **AC-M5** Given numbers or a QR shown, when the dialog closes and opens again, then everything is
+   masked again. Nothing about it is remembered.
+
+   **AC-M6** Given Edit on a method in Profile or the contact editor, then the method editor's fields
+   show the full values.
+
+   **AC-M7** Given the "How to pay" dialog on a Collection line, or any SOA, then numbers and QR codes
+   show in full, as before (AC-F1.23 to AC-F1.25, AC-F1.33).
+
+   **AC-M8** Given each Show and Show QR button, then it has an `aria-label` naming whose number it
+   shows (for example "Show Ben's numbers", "Show the GCash number", "Show the BPI QR") and
+   `aria-pressed` saying whether it is showing; on a phone (≤ 640 px) it is at least 44 px tall.
+
+   *Worked in:* AC-F3.8, AC-F3.13, the Friends page layout (US-F4.1). Specs: Track A
+   (`payment-details.md`: the mask helpers, Profile, the contact editor and Saved contacts) and
+   Track C (`friends.md`: Friends on Hati).

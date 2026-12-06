@@ -39,6 +39,9 @@ The friend's bell offers the ordinary join flow with that member preselected.
 - names the release: **0.14.0**.
 
 **Owner overrides carried through:**
+- payment numbers on the Friends page are masked until Show is tapped (owner answer 3, AC-M1 to
+  AC-M8). Track A owns the helpers, Saved contacts and `MethodDetails`' `masked` mode; this track
+  turns it on for Friends on Hati. It is display only, not access control (section 5.2);
 - add-me links send a request;
 - remove friend is in scope (N6);
 - `asked_you` is a sixth preview outcome (N1);
@@ -377,6 +380,11 @@ In `main.tsx`:
 | Account ids | nobody | response shapes |
 | After a removal | nothing new loads (AC-F4.34, AC-F4.35) | the row is gone, so every query above misses it; `send` answers 404 `not_friend` |
 
+**Masking is not in this table on purpose.** The numbers masked on the Friends page (owner answer 3)
+are still sent in full to the friend's browser by `GET /api/friends`, exactly as before; masking
+only changes what is drawn until Show is tapped. Nobody should treat it as access control. The
+server's filter above is the only control, and it is unchanged.
+
 ### 5.3 The friend source at Finish
 
 Track A's `resolvePayees` already takes `friends` and puts them before contacts (BR-MT2, BR-MT5).
@@ -449,8 +457,13 @@ It uses `useFriends()`, which loads on mount.
    - "Also goes by {joinNames(nicknames)}" when there are any;
    - "Friends since {formatLocalDate(since)}";
    - a toggle button "Show payment details" / "Hide payment details" (`aria-expanded`), revealing
-     `MethodDetails` (Track A) with `preferredTag` and no actions. With no methods: "No payment
-     details yet." and no toggle (AC-F4.6);
+     `MethodDetails` (Track A) with `preferredTag`, `masked`, `member={name ?? 'this friend'}` and
+     no actions. With no methods: "No payment details yet." and no toggle (AC-F4.6);
+   - inside it, numbers are masked (`•••• •••• 9012`, `0917 ••• 4567`) behind one per-friend
+     toggle, "Show" / "Hide" with `aria-label="Show {name}'s numbers"` and `aria-pressed`; each QR
+     shows its label and account name, with its image behind "Show QR" (AC-M1 to AC-M4, AC-M8,
+     S25). The account name, bank and provider are never masked. All of it is local state, so the
+     whole page is masked again whenever Friends reopens (AC-M5);
    - `Remove friend`: `Button variant="ghost" size="sm"`, `aria-label="Remove {name} from your
      friends"` (AC-F4.31).
 3. **Sent requests.** Each: the name and a "Requested" chip.
@@ -733,6 +746,7 @@ Insert two steps after "Fix a mistake" and before "Everyone paid at once?". The 
 | AC-X1 | `src/lib/whatsNew.test.ts`: the version is 4; a version-3 account sees the three notes under Latest and nothing under Earlier; version 2 sees v3 under Earlier |
 | AC-X2 to AC-X5 | `guides/guides.test.ts`: 9 steps in the approved order and places; `receiversOf(beach)` is `['Ana', 'Dino']`; every scene's `payTo` passes `parsePayTo` unchanged and holds no `qr`; Movie and Karaoke have none; K2 markup has `collection-you-owe` once and a "How to pay" button; the header exemption plus the `BellButton` test; practice isolation unchanged |
 | Targets | `targets.test.ts` and `steps.test.ts` pass |
+| AC-M1 to AC-M4, AC-M8 (first render) | Track A's `src/components/payments/MethodDetails.test.ts` covers `masked`; this track adds nothing beyond passing the prop |
 
 **Checks for the ui-ux-tester** (phone 375 and 320px, desktop; two `+clerk_test` accounts on
 separate origins):
@@ -744,6 +758,7 @@ separate origins):
 | AC-F4.13 to AC-F4.22 | The add-me block with and without a name; QR scan on a phone; Copy; Reset invalidates the old link; every US-F4.4 state; signed-out open, sign in, then the dialog; invite plus add-me in one URL |
 | AC-F2.16 to AC-F2.22 | Accept and Decline from the bell; answered elsewhere; Session sent to you → the join flow with the member preselected; join → the unread invite gone |
 | AC-F4.23 to AC-F4.30 | Send to a friend: the preselect, the success text, every error, a re-send replacing, Reset then the friend's tap → dead link |
+| AC-M1 to AC-M5, AC-M8 (Friends on Hati) | A friend with a bank, a GCash and a QR: masked numbers, the name, bank and provider in full; one Show reveals and hides all their numbers; Show QR per QR; close and reopen Friends → masked again; toggles 44px at 375px; VoiceOver reads "Show Ben's numbers" and the pressed state |
 | AC-F4.31 to AC-F4.43 | Remove: the confirmation, the quiet result, both sides' Friends lists, Finish falls back to a contact, past SOAs unchanged, the invite notifications gone, the suggestion back, re-add through the link |
 | AC-F1.5, AC-F1.7, AC-F1.9, AC-F1.16 | Finish with a friend: "From {name} on Hati"; friend beats contact; ambiguous; an edit for this session only |
 | AC-X1 to AC-X4 | What's new v4; the guide's steps 6 and 7 on phone and desktop; nothing saved or requested (Network panel shows no `/api/*` calls during the guide beyond the app's normal checks) |
@@ -817,4 +832,8 @@ noted.
 
 ## 13. Decisions for the user
 
-None for this track. Its assumptions are S5, S11, S17 and S19 to S23 in the report.
+None for this track. Its assumptions are S5, S11, S17, S19 to S23 and S25 in the report.
+
+S25: a friend's details stay collapsed behind "Show payment details" (AC-F4.2, unchanged), and once
+expanded their numbers are masked behind the per-friend Show (owner answer 3). Two taps to a full
+number; the requirements ask for both and neither replaces the other.
