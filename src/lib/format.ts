@@ -135,17 +135,27 @@ export function formatDateRange(from: string, to: string): string {
 
 /**
  * Title-case a member name: "renmar lescano" -> "Renmar Lescano".
- * Hyphenated and apostrophised parts are capitalised too ("mary-jane" -> "Mary-Jane").
+ * Only the first letter of each space-separated word is capitalised, so
+ * "ma'am chesa" -> "Ma'am Chesa". Hyphens and apostrophes don't start a new
+ * capital because they usually sit inside one word or title ("Ma'am",
+ * "Mary-jane"), where a capital after them reads as a typo.
+ * A word typed with deliberate capitals is kept as typed ("O'Brien",
+ * "McDonald", "Mary-Jane"), because it starts with a capital and mixes
+ * upper and lower case, which accidental casing like "JYLLAN" or "jOhn" doesn't.
  */
 export function toTitleCase(raw: string): string {
   return raw
     .trim()
     .replace(/\s+/g, ' ')
-    .toLocaleLowerCase()
-    .replace(
-      /(^|[\s\-'’])([\p{L}\p{N}])/gu,
-      (_, sep: string, ch: string) => sep + ch.toLocaleUpperCase(),
-    );
+    .split(' ')
+    .map((word) =>
+      /^\p{Lu}/u.test(word) && /\p{Lu}/u.test(word.slice(1)) && /\p{Ll}/u.test(word)
+        ? word
+        : word
+            .toLocaleLowerCase()
+            .replace(/^[\p{L}\p{N}]/u, (ch) => ch.toLocaleUpperCase()),
+    )
+    .join(' ');
 }
 
 /** Case-insensitive alphabetical sort used for every member list in the app. */
