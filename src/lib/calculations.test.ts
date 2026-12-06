@@ -392,8 +392,10 @@ describe('member ordering', () => {
     expect(after).toEqual(['Aivan', 'Bea Marie', 'Renmar']);
   });
 
-  it('title-cases hyphenated and apostrophised names', () => {
-    expect(toTitleCase('mary-jane o’brien')).toBe('Mary-Jane O’Brien');
+  it('capitalises only the first letter of each space-separated word', () => {
+    expect(toTitleCase("ma'am chesa")).toBe("Ma'am Chesa");
+    expect(toTitleCase("MA'AM CHESA")).toBe("Ma'am Chesa");
+    expect(toTitleCase('mary-jane o’brien')).toBe('Mary-jane O’brien');
     expect(toTitleCase('  jOhn   doe ')).toBe('John Doe');
   });
 });

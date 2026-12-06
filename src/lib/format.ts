@@ -135,7 +135,10 @@ export function formatDateRange(from: string, to: string): string {
 
 /**
  * Title-case a member name: "renmar lescano" -> "Renmar Lescano".
- * Hyphenated and apostrophised parts are capitalised too ("mary-jane" -> "Mary-Jane").
+ * Only the first letter of each space-separated word is capitalised, so
+ * "ma'am chesa" -> "Ma'am Chesa". Hyphens and apostrophes don't start a new
+ * capital because they usually sit inside one word or title ("Ma'am",
+ * "Mary-jane"), where a capital after them reads as a typo.
  */
 export function toTitleCase(raw: string): string {
   return raw
@@ -143,7 +146,7 @@ export function toTitleCase(raw: string): string {
     .replace(/\s+/g, ' ')
     .toLocaleLowerCase()
     .replace(
-      /(^|[\s\-'’])([\p{L}\p{N}])/gu,
+      /(^|\s)([\p{L}\p{N}])/gu,
       (_, sep: string, ch: string) => sep + ch.toLocaleUpperCase(),
     );
 }
