@@ -1,4 +1,5 @@
 import { UserButton } from '@clerk/clerk-react';
+import type { ReactNode } from 'react';
 import styles from './Header.module.css';
 import { HatiLogo } from './HatiLogo';
 import { ProfileIcon, TutorialsIcon } from '../shared/icons';
@@ -8,9 +9,11 @@ type Props = {
   onOpenProfile?: () => void;
   /** Opens the Tutorials dialog. Given together with `onOpenProfile`, since both live in the menu. */
   onOpenTutorials?: () => void;
+  /** The notifications bell, shown just before the account menu. Omitted on the loading screen. */
+  bell?: ReactNode;
 };
 
-export function Header({ onOpenProfile, onOpenTutorials }: Props) {
+export function Header({ onOpenProfile, onOpenTutorials, bell }: Props) {
   return (
     <header className={styles.header}>
       <HatiLogo className={styles.logo} />
@@ -18,6 +21,7 @@ export function Header({ onOpenProfile, onOpenTutorials }: Props) {
         <h1 className={styles.title}>Hati</h1>
         <p className={styles.subtitle}>Track shared purchases and see who owes what.</p>
       </div>
+      {bell}
       {/* Clerk's own menu, carrying account management and sign-out. Listing
           the two defaults after Profile and Tutorials fixes the order: Profile,
           Tutorials, Manage account, Sign out. */}
