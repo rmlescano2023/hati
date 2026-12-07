@@ -20,13 +20,17 @@ describe('whatsNewDue', () => {
     expect(whatsNewDue(onboarded, 0)).toBe(true);
   });
 
-  it('is on release 3', () => {
-    expect(WHATS_NEW_VERSION).toBe(3);
+  it('is on release 4', () => {
+    expect(WHATS_NEW_VERSION).toBe(4);
+  });
+
+  it('is due to an account that saw version 3', () => {
+    expect(whatsNewDue(onboarded, 3)).toBe(true);
   });
 
   it('is not due once the current release has been seen', () => {
-    expect(whatsNewDue(onboarded, 3)).toBe(false);
     expect(whatsNewDue(onboarded, 4)).toBe(false);
+    expect(whatsNewDue(onboarded, 5)).toBe(false);
   });
 
   it('is due to an account that saw version 2', () => {
@@ -49,6 +53,21 @@ describe('WHATS_NEW_NOTES', () => {
 
   it('keeps each release as it shipped, newest release first (BR-WC3, OQ-3)', () => {
     expect(WHATS_NEW_NOTES).toEqual([
+      {
+        version: 4,
+        title: 'How to pay.',
+        body: "Add your GCash, Maya, bank account or payment QR in Profile. When a session is finished, the SOA lists how to pay everyone who's owed, and members who joined can tap How to pay on what they owe.",
+      },
+      {
+        version: 4,
+        title: 'Notifications.',
+        body: "The bell at the top tells you when someone says they've paid you, when your payment is confirmed or declined, when someone joins your session, and when you get a friend request.",
+      },
+      {
+        version: 4,
+        title: 'Friends.',
+        body: "Open Friends in your account menu to add people you've shared a session with, or share your add-me link. Send a finished session straight to a friend from Share with members, and keep payment details for people who aren't on Hati as saved contacts.",
+      },
       {
         version: 3,
         title: 'Joined sessions.',
@@ -101,14 +120,15 @@ describe('WHATS_NEW_NOTES', () => {
 
 describe('whatsNewNotes', () => {
   const titles = (notes: { title: string }[]) => notes.map((n) => n.title);
-  const latest = [
+  const latest = ['How to pay.', 'Notifications.', 'Friends.'];
+  const v3 = [
     'Joined sessions.',
     "“I've paid.”",
     'Collection and History.',
     'New Collection.',
     'Payment due dates.',
   ];
-  const earlierAll = ['Receipts, item by item.', 'Guides.', 'Collection.', 'Your name.'];
+  const earlierAll = [...v3, 'Receipts, item by item.', 'Guides.', 'Collection.', 'Your name.'];
 
   it.each([null, 0])('gives everything to an account that has seen %s (AC-WC1.1)', (seen) => {
     const r = whatsNewNotes(seen);
@@ -120,18 +140,25 @@ describe('whatsNewNotes', () => {
   it('gives release 1 an account that saw 1 only the notes after it (AC-WC1.2)', () => {
     const r = whatsNewNotes(1);
     expect(titles(r.latest)).toEqual(latest);
-    expect(titles(r.earlier)).toEqual(['Receipts, item by item.', 'Guides.']);
+    expect(titles(r.earlier)).toEqual([...v3, 'Receipts, item by item.', 'Guides.']);
     expect(r.showMeHow).toBe(true);
   });
 
-  it('gives an account that saw 2 only the current notes, and no guide button (AC-WC1.3)', () => {
+  it('gives an account that saw 2 the current notes, with release 3 under Earlier and no guide button (AC-WC1.3)', () => {
     const r = whatsNewNotes(2);
+    expect(titles(r.latest)).toEqual(latest);
+    expect(titles(r.earlier)).toEqual(v3);
+    expect(r.showMeHow).toBe(false);
+  });
+
+  it('gives an account that saw 3 the three new notes and nothing under Earlier (AC-X1)', () => {
+    const r = whatsNewNotes(3);
     expect(titles(r.latest)).toEqual(latest);
     expect(r.earlier).toEqual([]);
     expect(r.showMeHow).toBe(false);
   });
 
-  it.each([3, 4])('gives nothing to an account that saw %s (AC-WC1.4)', (seen) => {
+  it.each([4, 5])('gives nothing to an account that saw %s (AC-WC1.4)', (seen) => {
     expect(whatsNewNotes(seen)).toEqual({ latest: [], earlier: [], showMeHow: false });
   });
 
@@ -139,7 +166,7 @@ describe('whatsNewNotes', () => {
     expect(whatsNewNotes(seen)).toEqual(whatsNewNotes(0));
   });
 
-  it.each([null, 0, 1, 2, 3, 4, '1'])(
+  it.each([null, 0, 1, 2, 3, 4, 5, '1'])(
     'lists a note exactly when whatsNewDue says it is due, for seen %j (BR-WC2)',
     (seen) => {
       const r = whatsNewNotes(seen);
@@ -150,27 +177,27 @@ describe('whatsNewNotes', () => {
   );
 
   describe('with a later release (AC-WC4.1)', () => {
-    const v4 = [
-      { version: 4, title: 'Four A.', body: 'a' },
-      { version: 4, title: 'Four B.', body: 'b' },
+    const v5 = [
+      { version: 5, title: 'Five A.', body: 'a' },
+      { version: 5, title: 'Five B.', body: 'b' },
     ];
 
     it('puts the new notes under Latest and the old current ones under Earlier', () => {
-      const r = whatsNewNotes(2, [...v4, ...WHATS_NEW_NOTES], 4);
-      expect(titles(r.latest)).toEqual(['Four A.', 'Four B.']);
+      const r = whatsNewNotes(3, [...v5, ...WHATS_NEW_NOTES], 5);
+      expect(titles(r.latest)).toEqual(['Five A.', 'Five B.']);
       expect(titles(r.earlier)).toEqual(latest);
     });
 
-    it('shows only the new notes to an account that saw 3', () => {
-      const r = whatsNewNotes(3, [...v4, ...WHATS_NEW_NOTES], 4);
-      expect(titles(r.latest)).toEqual(['Four A.', 'Four B.']);
+    it('shows only the new notes to an account that saw 4', () => {
+      const r = whatsNewNotes(4, [...v5, ...WHATS_NEW_NOTES], 5);
+      expect(titles(r.latest)).toEqual(['Five A.', 'Five B.']);
       expect(r.earlier).toEqual([]);
     });
   });
 
   it('never shows a note written ahead of the release bump (BR-WC1)', () => {
-    const ahead = [{ version: 4, title: 'Four A.', body: 'a' }, ...WHATS_NEW_NOTES];
-    const r = whatsNewNotes(2, ahead);
+    const ahead = [{ version: 5, title: 'Five A.', body: 'a' }, ...WHATS_NEW_NOTES];
+    const r = whatsNewNotes(3, ahead);
     expect(titles(r.latest)).toEqual(latest);
     expect(r.earlier).toEqual([]);
   });
@@ -181,6 +208,7 @@ describe('whatsNewPreviewChoices', () => {
     { seen: 0, label: 'Seen nothing' },
     { seen: 1, label: 'Seen v1' },
     { seen: 2, label: 'Seen v2' },
+    { seen: 3, label: 'Seen v3' },
   ];
 
   it('offers Seen nothing, then each older release, in order (AC-DT3.1, BR-DT1)', () => {
@@ -188,18 +216,18 @@ describe('whatsNewPreviewChoices', () => {
   });
 
   it('adds a choice for the old current release when a later one ships (AC-DT3.6)', () => {
-    const v4 = [
-      { version: 4, title: 'Four A.', body: 'a' },
-      { version: 4, title: 'Four B.', body: 'b' },
+    const v5 = [
+      { version: 5, title: 'Five A.', body: 'a' },
+      { version: 5, title: 'Five B.', body: 'b' },
     ];
-    expect(whatsNewPreviewChoices([...v4, ...WHATS_NEW_NOTES], 4)).toEqual([
+    expect(whatsNewPreviewChoices([...v5, ...WHATS_NEW_NOTES], 5)).toEqual([
       ...today,
-      { seen: 3, label: 'Seen v3' },
+      { seen: 4, label: 'Seen v4' },
     ]);
   });
 
   it('adds nothing for a note written ahead of the release bump (AC-DT3.6, BR-DT1)', () => {
-    const ahead = [{ version: 4, title: 'Four A.', body: 'a' }, ...WHATS_NEW_NOTES];
+    const ahead = [{ version: 5, title: 'Five A.', body: 'a' }, ...WHATS_NEW_NOTES];
     expect(whatsNewPreviewChoices(ahead)).toEqual(today);
   });
 

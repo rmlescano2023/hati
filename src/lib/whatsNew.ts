@@ -1,5 +1,5 @@
 /** The release whose "What's new" is current. A later release bumps it, and each account sees that one once. */
-export const WHATS_NEW_VERSION = 3;
+export const WHATS_NEW_VERSION = 4;
 
 /** One feature note in "What's new". `showMeHow` marks the note whose dialog offers the Expenses guide (BR-WC4). */
 export type WhatsNewNote = { version: number; title: string; body: string; showMeHow?: true };
@@ -10,6 +10,21 @@ export type WhatsNewNote = { version: number; title: string; body: string; showM
  * with. A new release adds its notes at the top and bumps WHATS_NEW_VERSION.
  */
 export const WHATS_NEW_NOTES: readonly WhatsNewNote[] = [
+  {
+    version: 4,
+    title: 'How to pay.',
+    body: "Add your GCash, Maya, bank account or payment QR in Profile. When a session is finished, the SOA lists how to pay everyone who's owed, and members who joined can tap How to pay on what they owe.",
+  },
+  {
+    version: 4,
+    title: 'Notifications.',
+    body: "The bell at the top tells you when someone says they've paid you, when your payment is confirmed or declined, when someone joins your session, and when you get a friend request.",
+  },
+  {
+    version: 4,
+    title: 'Friends.',
+    body: "Open Friends in your account menu to add people you've shared a session with, or share your add-me link. Send a finished session straight to a friend from Share with members, and keep payment details for people who aren't on Hati as saved contacts.",
+  },
   {
     version: 3,
     title: 'Joined sessions.',

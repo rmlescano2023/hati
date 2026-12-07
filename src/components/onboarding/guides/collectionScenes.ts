@@ -1,6 +1,6 @@
 import { settlePayments } from '../../../lib/collection';
 import { PRACTICE_ID_PREFIX } from '../../../lib/practiceId';
-import type { EqualSplitItem, Payment, PurchaseRecord, Session } from '../../../types';
+import type { EqualSplitItem, Payment, PayTo, PurchaseRecord, Session } from '../../../types';
 
 export type CollectionSceneId = 'K1' | 'K2' | 'K3';
 
@@ -13,6 +13,43 @@ export type CollectionScene = {
 };
 
 export const PRACTICE_BEACH_ID = `${PRACTICE_ID_PREFIX}beach`;
+
+// Fictional details for the guide's "How to pay" step (requirements 8.2, A7). No QR, so nothing in
+// a practice can be scanned and paid. Movie night and Karaoke night have none, as a session
+// finished before 0.14.0 has none.
+const BEACH_PAY_TO: PayTo = [
+  {
+    member: 'Ana',
+    methods: [
+      {
+        id: 'pm_practiceAna',
+        type: 'ewallet',
+        provider: 'gcash',
+        accountName: 'Ana Cruz',
+        mobile: '09000000001',
+      },
+    ],
+  },
+  {
+    member: 'Dino',
+    methods: [
+      {
+        id: 'pm_practiceDino1',
+        type: 'ewallet',
+        provider: 'gcash',
+        accountName: 'Dino Reyes',
+        mobile: '09000000002',
+      },
+      {
+        id: 'pm_practiceDino2',
+        type: 'bank',
+        bank: 'Sample Bank',
+        accountName: 'Dino Reyes',
+        accountNumber: '000012345678',
+      },
+    ],
+  },
+];
 
 /** The three scenes, dated relative to `now` (BR-TG16). */
 export function collectionScenes(now: Date): Record<CollectionSceneId, CollectionScene> {
@@ -84,24 +121,27 @@ export function collectionScenes(now: Date): Record<CollectionSceneId, Collectio
 
   // Ana's lines, by pairwise netting: Ben owes her 1,250.00 (1,000 + 250), Carla 430.00
   // (1,000 less the 570 she is owed back), and she owes Dino 150.00 (1,150 less the 1,000 he owes).
-  const beach = finished(
-    'beach',
-    'Beach trip',
-    6,
-    3,
-    ['Ana', 'Ben', 'Carla', 'Dino'],
-    [
-      rec(
-        5,
-        'Ana',
-        equal('practice_cottage', 'Cottage rental', 4000, ['Ana', 'Ben', 'Carla', 'Dino']),
-      ),
-      rec(5, 'Ana', equal('practice_fuel', 'Fuel', 500, ['Ana', 'Ben'])),
-      rec(4, 'Carla', equal('practice_groceries', 'Groceries', 1140, ['Ana', 'Carla'])),
-      rec(4, 'Dino', equal('practice_boat', 'Island hopping boat', 2300, ['Ana', 'Dino'])),
-    ],
-    [pay('pay_practiceCarla', 'Carla', 'Ana', 20000, 2)],
-  );
+  const beach: Session = {
+    ...finished(
+      'beach',
+      'Beach trip',
+      6,
+      3,
+      ['Ana', 'Ben', 'Carla', 'Dino'],
+      [
+        rec(
+          5,
+          'Ana',
+          equal('practice_cottage', 'Cottage rental', 4000, ['Ana', 'Ben', 'Carla', 'Dino']),
+        ),
+        rec(5, 'Ana', equal('practice_fuel', 'Fuel', 500, ['Ana', 'Ben'])),
+        rec(4, 'Carla', equal('practice_groceries', 'Groceries', 1140, ['Ana', 'Carla'])),
+        rec(4, 'Dino', equal('practice_boat', 'Island hopping boat', 2300, ['Ana', 'Dino'])),
+      ],
+      [pay('pay_practiceCarla', 'Carla', 'Ana', 20000, 2)],
+    ),
+    payTo: BEACH_PAY_TO,
+  };
   // "Anna" isn't "Ana", so Hati can't place it and it needs setup (C2).
   const movie = finished(
     'movie',

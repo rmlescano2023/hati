@@ -2,7 +2,7 @@ import type { GuideStep } from '../GuideTour';
 import type { CollectionSceneId } from './collectionScenes';
 
 /**
- * The "Tracking payments" guide: 7 steps over three practice scenes (tab-guides-2, requirements
+ * The "Tracking payments" guide: 9 steps over three practice scenes (tab-guides-2, requirements
  * sections 6.2 and 12). Each step names the scene that fills its target, so it points at something
  * that is on screen whatever the reader's real Collection holds.
  */
@@ -40,6 +40,20 @@ export const COLLECTION_STEPS: GuideStep<CollectionSceneId>[] = [
     title: 'Fix a mistake',
     content:
       "Each payment is listed with Undo, in case one was recorded by mistake. Try it on Carla's ₱200: her line goes back to Unpaid.",
+    place: 'K2',
+  },
+  {
+    target: 'collection-you-owe',
+    title: 'How to pay',
+    content:
+      "You owe Dino ₱150.00. Tap How to pay to see the details added for him when the session was finished, and copy his GCash or bank number. A QR can be saved and uploaded in your bank app. It shows only when the person's details were added at Finish.",
+    place: 'K2',
+  },
+  {
+    target: 'notifications-bell',
+    title: 'Notifications',
+    content:
+      "The bell tells you when someone says they've paid you, when your own payment is confirmed or declined, when someone joins your session, and when you get a friend request. Tap one to go straight to it. It stays quiet while you practise.",
     place: 'K2',
   },
   {
