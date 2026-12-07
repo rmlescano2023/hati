@@ -5,6 +5,7 @@ import { getUserId, ownsSession, pool } from '../_shared.js';
 import {
   carriesDueDate,
   finishDueDate,
+  finishPayTo,
   isPracticeSessionId,
   parseActivityInput,
   parseSessionInput,
@@ -101,6 +102,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const dueDate =
         session.status === 'closed' ? finishDueDate(session.dueDate, Date.now()) : null;
 
+      // The receivers' payment details follow the same rule as the due date: stored only by the
+      // save that finishes the session, never by a later one. Non-receivers and invalid methods
+      // are dropped, never a 400, so Finish is never blocked (BR-PD5). Receivers are the creditors
+      // of this body's own settlement lines, exactly what this transaction stores (AC-F1.36a).
+      const payTo =
+        session.status === 'closed' ? finishPayTo(session.payTo ?? null, session) : null;
+
       // The activity time only moves forward: `greatest` ignores a null, so an
       // older client's write never wipes it, and a late or retried save never
       // pulls a session down below a later open or edit (BR-7). A null pick
@@ -119,7 +127,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           me          = coalesce(${session.me}, me),
           finished_with_collection =
             coalesce(finished_with_collection, false) or ${session.finishedWithCollection},
-          due_date    = ${dueDate}::date
+          due_date    = ${dueDate}::date,
+          pay_to      = ${payTo === null ? null : JSON.stringify(payTo)}::jsonb
         where id = ${sessionId} and user_id = ${userId}`;
 
       // Replacing this session's records is far smaller than rewriting the

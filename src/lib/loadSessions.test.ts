@@ -52,6 +52,7 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   me: 'Ana',
   finished_with_collection: true,
   due_date: null,
+  pay_to: null,
   ...over,
 });
 
@@ -171,6 +172,46 @@ describe('loadSessions', () => {
     db.joined = [];
     expect(await loadSessions('user_a', null, true)).toEqual([]);
     expect(sent('from purchase_records')).toHaveLength(0);
+  });
+
+  describe('the payment details (BR-PD7, AC-F1.22, AC-F1.38)', () => {
+    const payTo = [
+      {
+        member: 'Ana',
+        methods: [
+          {
+            id: 'pm_1',
+            type: 'ewallet',
+            provider: 'gcash',
+            accountName: 'Ana',
+            mobile: '09171234567',
+          },
+        ],
+      },
+    ];
+
+    it('is read in both queries', async () => {
+      await loadSessions('user_b', null, true);
+      expect(sent('from expense_sessions where user_id')[0].text).toContain('pay_to');
+      expect(joinedQuery()[0].text).toContain('s.pay_to');
+    });
+
+    it('comes out as payTo on owned and joined sessions, null for none', async () => {
+      db.owned = [row('own_1', { pay_to: payTo }), row('own_2')];
+      db.joined = [{ ...db.joined[0], pay_to: payTo }];
+      const sessions = await loadSessions('user_a', null, true);
+      expect(sessions.map((s) => [s.id, s.payTo])).toEqual([
+        ['own_1', payTo],
+        ['own_2', null],
+        ['joined_1', payTo],
+      ]);
+    });
+
+    it('changes what the change check hashes', async () => {
+      const before = stateText(await loadSessions('user_a', null, true));
+      db.owned = [row('own_1', { pay_to: payTo })];
+      expect(stateText(await loadSessions('user_a', null, true))).not.toBe(before);
+    });
   });
 
   describe('the due date', () => {

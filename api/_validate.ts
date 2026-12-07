@@ -1,12 +1,27 @@
 import { parseActivityAt } from '../src/lib/activity.js';
 import { PAYMENTS_PER_REQUEST_MAX } from '../src/lib/collection.js';
 import { inServerDueRange, parseDueDate } from '../src/lib/dueDate.js';
-import { NICKNAMES_MAX, normaliseProfileName, type ProfileUpdate } from '../src/lib/profileName.js';
+import { parsePayMethods, qrProblem } from '../src/lib/payMethods.js';
+import { payToFor, receiversOf } from '../src/lib/payees.js';
+import {
+  NICKNAMES_MAX,
+  cleanNicknames,
+  normaliseProfileName,
+  type ProfileUpdate,
+} from '../src/lib/profileName.js';
 import { isInviteToken } from '../src/lib/joinedSessions.js';
 import { isPracticeId } from '../src/lib/practiceId.js';
 import { normaliseSessionName } from '../src/lib/sessionName.js';
 import { parseSession } from '../src/lib/storage.js';
-import type { ClaimDecision, NewClaim, NewPayment, Session } from '../src/types';
+import type {
+  ClaimDecision,
+  Contact,
+  NewClaim,
+  NewPayment,
+  PayMethod,
+  PayTo,
+  Session,
+} from '../src/types';
 
 /**
  * The validation boundary for a write.
@@ -251,4 +266,90 @@ export function parseClaimIdQuery(raw: unknown): string | null {
 /** Whether a session list is only the cheap "anything changed?" check. Only the exact value `1` is. */
 export function parseCheckFlag(raw: unknown): boolean {
   return raw === '1';
+}
+
+/**
+ * The payment details a finishing save stores: only receivers of a Final Settlement line, and only
+ * methods that validate, never a refusal, so Finish is never blocked by them (BR-PD5). Receivers
+ * come from the settlement lines of the very members and records this save stores, never from net
+ * balances, so a member who is owed on a line but owes more overall still keeps theirs (AC-F1.36a).
+ */
+export function finishPayTo(
+  raw: unknown,
+  session: Pick<Session, 'members' | 'records'>,
+): PayTo | null {
+  return payToFor(raw, receiversOf(session));
+}
+
+/** Whether a `PATCH /api/user` body is the payment methods branch, whatever else it carries. */
+export function carriesPayMethods(raw: unknown): boolean {
+  return isPlainObject(raw) && Object.prototype.hasOwnProperty.call(raw, 'payMethods');
+}
+
+export type PayMethodsUpdate =
+  { ok: true; payMethods: PayMethod[] } | { ok: false; code: 'invalid_qr' | 'invalid_method' };
+
+/**
+ * The body `{ payMethods }`: 0 to 3 valid methods with distinct ids. Null when the body has any
+ * other key, which the handler answers as a malformed profile. A QR that isn't a payment code gets
+ * its own code, so the form can say so (AC-F3.3).
+ */
+export function parsePayMethodsUpdate(raw: unknown): PayMethodsUpdate | null {
+  if (!isPlainObject(raw) || Object.keys(raw).length !== 1) return null;
+  const list = raw.payMethods;
+  if (Array.isArray(list) && list.length <= 3) {
+    for (const entry of list) {
+      if (
+        isPlainObject(entry) &&
+        entry.type === 'qr' &&
+        typeof entry.qr === 'string' &&
+        qrProblem(entry.qr) !== null
+      ) {
+        return { ok: false, code: 'invalid_qr' };
+      }
+    }
+  }
+  const payMethods = parsePayMethods(list);
+  return payMethods === null ? { ok: false, code: 'invalid_method' } : { ok: true, payMethods };
+}
+
+/** The most saved contacts one request writes, and the most an account keeps (AC-F3.16). */
+export const CONTACTS_PER_REQUEST_MAX = 50;
+export const CONTACTS_PER_ACCOUNT_MAX = 200;
+
+const CONTACT_ID = /^ct_[A-Za-z0-9]{1,64}$/;
+
+export type ContactsInput =
+  { ok: true; contacts: Contact[] } | { ok: false; code: 'invalid_method' | 'malformed' };
+
+/**
+ * A contacts write: 1 to 50 entries with distinct ids and names (ignoring case), each name tidied
+ * as a profile name is, other names cleaned, and methods validated strictly. A method failure is
+ * its own code; any other failure is a malformed request.
+ */
+export function parseContactsInput(raw: unknown): ContactsInput {
+  const bad = { ok: false, code: 'malformed' } as const;
+  if (!isPlainObject(raw)) return bad;
+  const list = raw.contacts;
+  if (!Array.isArray(list) || list.length < 1 || list.length > CONTACTS_PER_REQUEST_MAX) return bad;
+  const contacts: Contact[] = [];
+  for (const entry of list) {
+    if (!isPlainObject(entry)) return bad;
+    const { id, nicknames } = entry;
+    const name = normaliseProfileName(entry.name);
+    if (typeof id !== 'string' || !CONTACT_ID.test(id) || name === null) return bad;
+    if (!Array.isArray(nicknames) || nicknames.length > NICKNAMES_MAX) return bad;
+    if (!nicknames.every((n) => typeof n === 'string')) return bad;
+    const methods = parsePayMethods(entry.methods);
+    if (methods === null) return { ok: false, code: 'invalid_method' };
+    if (contacts.some((c) => c.id === id || c.name.toLowerCase() === name.toLowerCase()))
+      return bad;
+    contacts.push({ id, name, nicknames: cleanNicknames(nicknames, name), methods });
+  }
+  return { ok: true, contacts };
+}
+
+/** The `id` of a contact query: one contact id, or null. */
+export function parseContactIdQuery(raw: unknown): string | null {
+  return typeof raw === 'string' && CONTACT_ID.test(raw) ? raw : null;
 }

@@ -272,6 +272,12 @@ describe('POST /api/invites: preview', () => {
     });
   });
 
+  it('never carries payment details, and never selects pay_to (AC-F1.37)', async () => {
+    const res = await call({ token: TOKEN });
+    expect(JSON.stringify(res.body)).not.toContain('payTo');
+    expect(db.statements.some((s) => s.text.includes('pay_to'))).toBe(false);
+  });
+
   it('does not list an organizer whose member is only a profile-name match, and refuses it', async () => {
     db.lookup = lookupRow({ me: null, organizer_name: 'Ana', organizer_nicknames: [] });
     const preview = await call({ token: TOKEN });

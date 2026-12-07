@@ -9,7 +9,14 @@ import {
   visibleLedger,
   type ClaimRow,
 } from '../src/lib/joinedSessions.js';
-import type { Participant, Payment, PurchaseRecord, Session, SessionStatus } from '../src/types';
+import type {
+  Participant,
+  PayTo,
+  Payment,
+  PurchaseRecord,
+  Session,
+  SessionStatus,
+} from '../src/types';
 
 /**
  * `POSTGRES_DATABASE_URL` is managed by the Vercel-Neon integration and applies
@@ -65,6 +72,8 @@ type SessionRow = {
   finished_with_collection: boolean | null;
   /** Always text, as the record date is: see the cast in the query. */
   due_date: string | null;
+  /** The receivers' payment details fixed at Finish (F1); null for none. */
+  pay_to: PayTo | null;
 };
 
 type RecordRow = {
@@ -273,7 +282,7 @@ export async function loadSessions(
   const { rows: ownedRows } = await pool.sql<SessionRow>`
     -- due_date is cast to text for the same reason as the record date in loadContent.
     select id, status, created_at, closed_at, members, name, activity_at, me,
-           finished_with_collection, due_date::text as due_date
+           finished_with_collection, due_date::text as due_date, pay_to
     from expense_sessions
     where user_id = ${userId} and (${only}::text is null or id = ${only})
     order by created_at`;
@@ -284,7 +293,7 @@ export async function loadSessions(
     ? (
         await pool.sql<JoinedRow>`
           select s.id, s.status, s.created_at, s.closed_at, s.members, s.name, s.activity_at,
-                 s.finished_with_collection, s.due_date::text as due_date, p.member,
+                 s.finished_with_collection, s.due_date::text as due_date, s.pay_to, p.member,
                  u.display_name as organizer_name,
                  s.me as organizer_me, u.nicknames as organizer_nicknames
           from session_participants p
@@ -316,6 +325,8 @@ export async function loadSessions(
     finishedWithCollection: s.finished_with_collection === true,
     // Always sent, null for none, so the change check sees the date go on and off.
     dueDate: s.due_date,
+    // Always sent too, for the same reason; a joined member gets it as the organizer does (BR-PD7).
+    payTo: s.pay_to ?? null,
     payments: content.payments.get(s.id) ?? [],
   });
 

@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   carriesDueDate,
+  carriesPayMethods,
   finishDueDate,
+  finishPayTo,
   isPracticeSessionId,
   parseClaimDecision,
   parseClaimIdQuery,
   parseClaimsInput,
+  parseContactIdQuery,
+  parseContactsInput,
+  parsePayMethodsUpdate,
   parseInviteInput,
   parseCheckFlag,
   parseJoinedFlag,
@@ -398,5 +403,134 @@ describe('the due date on a write', () => {
     expect(finishDueDate('2026-02-30', now)).toBeNull();
     expect(finishDueDate(undefined, now)).toBeNull();
     expect(finishDueDate(null, now)).toBeNull();
+  });
+});
+
+const wallet = {
+  id: 'pm_1',
+  type: 'ewallet',
+  provider: 'gcash',
+  accountName: 'Dino',
+  mobile: '0917 123 4567',
+};
+
+describe('finishPayTo (BR-PD6, AC-F1.36a)', () => {
+  const purchase = (id: string, payor: string, total: number, owners: string[]) => ({
+    id,
+    date: '2026-11-01',
+    payorMode: 'single' as const,
+    payors: [{ member: payor, amount: 0 }],
+    items: [{ id: `itm_${id}`, mode: 'equal' as const, name: 'Item', totalPrice: total, owners }],
+    createdAt: '2026-11-01T02:00:00.000Z',
+  });
+  const session = {
+    members: ['Ana', 'Ben', 'Carla'],
+    records: [
+      purchase('r1', 'Ben', 200, ['Ana', 'Ben']),
+      purchase('r2', 'Carla', 600, ['Ben', 'Carla']),
+    ],
+  };
+  const entry = (member: string) => ({ member, methods: [{ ...wallet, mobile: '09171234567' }] });
+
+  it('keeps the creditors of a line, even one with a negative net balance, and drops the rest', () => {
+    expect(finishPayTo([entry('Ana'), entry('Carla'), entry('Ben')], session)).toEqual([
+      entry('Ben'),
+      entry('Carla'),
+    ]);
+  });
+
+  it('is null when no receiver is left', () => {
+    expect(finishPayTo([entry('Ana')], session)).toBeNull();
+    expect(finishPayTo(undefined, session)).toBeNull();
+  });
+});
+
+describe('parsePayMethodsUpdate', () => {
+  it('normalises a valid body', () => {
+    expect(parsePayMethodsUpdate({ payMethods: [wallet] })).toEqual({
+      ok: true,
+      payMethods: [{ ...wallet, mobile: '09171234567' }],
+    });
+    expect(parsePayMethodsUpdate({ payMethods: [] })).toEqual({ ok: true, payMethods: [] });
+  });
+
+  it('is null for a body with another key, or not an object', () => {
+    expect(parsePayMethodsUpdate({ payMethods: [], displayName: 'x' })).toBeNull();
+    expect(parsePayMethodsUpdate([])).toBeNull();
+  });
+
+  it('refuses 4 methods, repeated ids and bad methods as invalid_method', () => {
+    const four = [1, 2, 3, 4].map((n) => ({ ...wallet, id: `pm_${n}` }));
+    for (const payMethods of [four, [wallet, wallet], [{ ...wallet, mobile: 'x' }], undefined]) {
+      expect(parsePayMethodsUpdate({ payMethods })).toEqual({ ok: false, code: 'invalid_method' });
+    }
+  });
+
+  it('refuses a QR that is not a payment as invalid_qr', () => {
+    const qr = { id: 'pm_q', type: 'qr', label: 'L', accountName: 'A', qr: 'hello' };
+    expect(parsePayMethodsUpdate({ payMethods: [qr] })).toEqual({ ok: false, code: 'invalid_qr' });
+  });
+
+  it('knows a payMethods body by its key', () => {
+    expect(carriesPayMethods({ payMethods: null })).toBe(true);
+    expect(carriesPayMethods({ displayName: 'x' })).toBe(false);
+    expect(carriesPayMethods(null)).toBe(false);
+  });
+});
+
+describe('parseContactsInput', () => {
+  const contact = (over: Record<string, unknown> = {}) => ({
+    id: 'ct_1',
+    name: 'dino',
+    nicknames: ['Dindin'],
+    methods: [wallet],
+    ...over,
+  });
+
+  it('tidies the name, cleans the other names and normalises the methods', () => {
+    expect(
+      parseContactsInput({ contacts: [contact({ nicknames: ['dino', 'dindin', ''] })] }),
+    ).toEqual({
+      ok: true,
+      contacts: [
+        {
+          id: 'ct_1',
+          name: 'Dino',
+          nicknames: ['Dindin'],
+          methods: [{ ...wallet, mobile: '09171234567' }],
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['no entries', { contacts: [] }],
+    ['not an array', { contacts: 'x' }],
+    [
+      '51 entries',
+      { contacts: Array.from({ length: 51 }, (_, i) => contact({ id: `ct_${i}`, name: `N${i}` })) },
+    ],
+    ['a bad id', { contacts: [contact({ id: 'x1' })] }],
+    ['a blank name', { contacts: [contact({ name: '  ' })] }],
+    ['four other names', { contacts: [contact({ nicknames: ['A', 'B', 'C', 'D'] })] }],
+    ['a repeated id', { contacts: [contact(), contact({ name: 'Other' })] }],
+    ['a repeated name', { contacts: [contact(), contact({ id: 'ct_2', name: 'DINO' })] }],
+  ])('is malformed for %s', (_, raw) => {
+    expect(parseContactsInput(raw)).toEqual({ ok: false, code: 'malformed' });
+  });
+
+  it('names a method failure', () => {
+    expect(
+      parseContactsInput({ contacts: [contact({ methods: [{ ...wallet, mobile: '1' }] })] }),
+    ).toEqual({
+      ok: false,
+      code: 'invalid_method',
+    });
+  });
+
+  it('reads a contact id query', () => {
+    expect(parseContactIdQuery('ct_abc')).toBe('ct_abc');
+    expect(parseContactIdQuery('abc')).toBeNull();
+    expect(parseContactIdQuery(['ct_abc'])).toBeNull();
   });
 });
