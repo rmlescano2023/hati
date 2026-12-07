@@ -6,6 +6,7 @@ import { MePicker } from '../collection/MePicker';
 import { PayDetailsDialog } from '../payments/PayDetailsDialog';
 import { useProfile } from '../../context/ProfileContext';
 import { useContacts } from '../../hooks/useContacts';
+import { useFriends } from '../../hooks/useFriends';
 import {
   NOT_IN_SESSION,
   matchMember,
@@ -131,6 +132,7 @@ export function FinishSessionDialog({
 }: Props) {
   const profile = useProfile();
   const contacts = useContacts();
+  const friends = useFriends();
   const match = profile.status === 'ready' ? matchMember(members, profile) : null;
   // Null means untouched. A nickname match is preselected for the user to
   // confirm, since a friend can share the nickname.
@@ -157,10 +159,10 @@ export function FinishSessionDialog({
         receivers,
         me,
         own: profile.payMethods,
-        friends: [],
+        friends: friends.friends,
         contacts: contacts.contacts,
       }),
-    [receivers, me, profile.payMethods, contacts.contacts],
+    [receivers, me, profile.payMethods, friends.friends, contacts.contacts],
   );
   const [overrides, setOverrides] = useState<Record<string, Override>>({});
   const [editing, setEditing] = useState<string | null>(null);
@@ -244,7 +246,7 @@ export function FinishSessionDialog({
                 Printed on the SOA under Net Balances, so members know how to pay the people they
                 owe.
               </p>
-              {contacts.status === 'loading' && (
+              {(contacts.status === 'loading' || friends.status === 'loading') && (
                 <p role="status" className={styles.payHelp}>
                   Looking for saved details…
                 </p>

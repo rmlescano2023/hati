@@ -8,6 +8,8 @@ type Props = {
   /** Escape, the browser's own dismiss gestures and a click on the backdrop. */
   onCancel: () => void;
   children: ReactNode;
+  /** Appended after the shared classes, so a dialog that needs another size can override them. */
+  className?: string;
 };
 
 /**
@@ -17,7 +19,7 @@ type Props = {
  * part of a phone's screen while its keyboard is up. The content, title and
  * actions included, is the caller's.
  */
-export function ModalDialog({ labelledBy, onCancel, children }: Props) {
+export function ModalDialog({ labelledBy, onCancel, children, className }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   // Whether the current press began on the backdrop. A drag that starts in the
   // dialog, say selecting typed text, and ends past its edge also fires its
@@ -72,7 +74,7 @@ export function ModalDialog({ labelledBy, onCancel, children }: Props) {
   return (
     <dialog
       ref={ref}
-      className={`${confirmStyles.dialog} ${sheetStyles.sheet}`}
+      className={`${confirmStyles.dialog} ${sheetStyles.sheet}${className ? ` ${className}` : ''}`}
       aria-labelledby={labelledBy}
       onCancel={(e) => {
         e.preventDefault();

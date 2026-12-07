@@ -164,3 +164,47 @@
   pointer-events: none;
   transition: opacity 0.15s ease;
 }
+
+/* "Send to a friend": the friend, the member and Send on one row. */
+.send {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.sendRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.sendField {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sendField label {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.sendField select {
+  width: 100%;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  /* Stacked and full width, with Send full width under the two lists. */
+  .sendRow {
+    grid-template-columns: 1fr;
+  }
+
+  .sendButton {
+    width: 100%;
+    min-height: 44px;
+  }
+}

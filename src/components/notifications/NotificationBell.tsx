@@ -8,6 +8,7 @@ import {
   notificationTime,
   requestLine,
 } from '../../lib/notifications';
+import { RequestActions } from '../friends/RequestActions';
 import { BellIcon } from '../shared/icons';
 import styles from './NotificationBell.module.css';
 
@@ -200,9 +201,17 @@ function NotificationPanel({ state, onRetry, onClose, onTap }: PanelProps) {
                       <span className={styles.time}>{notificationTime(item.createdAt, now)}</span>
                     </span>
                   </button>
-                  {item.type === 'friend_request' && requestLine(item) !== null && (
-                    <p className={styles.line}>{requestLine(item)}</p>
-                  )}
+                  {item.type === 'friend_request' &&
+                    (item.requestStatus === 'pending' ? (
+                      <div className={styles.line}>
+                        <RequestActions
+                          id={item.friendshipId}
+                          name={item.actorName ?? 'A Hati user'}
+                        />
+                      </div>
+                    ) : (
+                      <p className={styles.line}>{requestLine(item)}</p>
+                    ))}
                   {gone.has(item.id) && 'title' in item && (
                     <p className={styles.line} role="alert">
                       &ldquo;{item.title}&rdquo; isn&apos;t in your Collection or History any more.

@@ -23,6 +23,8 @@ import { GuideOfferDialog } from './components/onboarding/GuideOfferDialog';
 import { WhatsNewDialog } from './components/onboarding/WhatsNewDialog';
 import { PracticeCollection } from './components/onboarding/guides/PracticeCollection';
 import { PracticeExpenses } from './components/onboarding/guides/PracticeExpenses';
+import { AddMeFlow } from './components/friends/AddMeFlow';
+import { FriendsDialog } from './components/friends/FriendsDialog';
 import { JoinFlow } from './components/join/JoinFlow';
 import { JoinSessionDialog } from './components/join/JoinSessionDialog';
 import { PlusMenu } from './components/layout/PlusMenu';
@@ -50,6 +52,7 @@ import {
   type RealScreen,
 } from './lib/route';
 import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions';
+import { clearFriend, peekFriend } from './lib/friendLink';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
@@ -238,6 +241,8 @@ export default function App() {
     stashed: boolean;
     /** Set when the flow began in "New Collection": the control to give focus back to if it ends without landing. */
     returnTo?: JoinOpener;
+    /** The member a friend's invitation named, preselected in the pick (AC-F2.16). */
+    member?: string;
   } | null>(() => {
     // A pure read, so StrictMode's second run of this initialiser is harmless. The stash is
     // cleared when the flow ends, not when it starts, so a reload, a sign-in redirect or a closed
@@ -247,14 +252,26 @@ export default function App() {
   });
   /** "New Collection" is open, with the control to give focus back to when it ends without landing. */
   const [joinPaste, setJoinPaste] = useState<{ returnTo: JoinOpener } | null>(null);
-  // The paste dialog is a join prompt too, so everything that waits for the invite flow waits for it.
-  const joinActive = join !== null || joinPaste !== null;
+  /**
+   * Someone's add-me link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog
+   * is on screen. It is stashed only when no invite link came with it, so the two never compete.
+   */
+  const [addMe, setAddMe] = useState<{ raw: string; started: boolean } | null>(() => {
+    // A pure read, as the join's is: the stash is cleared when the flow ends (AC-F4.19).
+    const raw = peekFriend(browserStorage(), Date.now());
+    return raw === null ? null : { raw, started: false };
+  });
+  // The paste dialog is a join prompt too, and so is the add-me dialog, so everything that waits
+  // for the invite flow waits for both: the visit has one prompt (S21).
+  const joinActive = join !== null || joinPaste !== null || addMe !== null;
   /** What a screen reader hears for something that must outlive the component that caused it. */
   const [announcement, setAnnouncement] = useState('');
   /** Whether the New Session prompt is open. */
   const [naming, setNaming] = useState(false);
   /** Whether the profile name dialog is open. */
   const [profileOpen, setProfileOpen] = useState(false);
+  /** Whether the Friends page is open. */
+  const [friendsOpen, setFriendsOpen] = useState(false);
   /** Whether the Tutorials dialog is open. */
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
   /** Remounts the practice when a guide is started again from inside one (BR-TG26). */
@@ -374,7 +391,13 @@ export default function App() {
           : null,
     seen: guideSeen,
     prompted: promptShowing || promptedVisit === visit.n,
-    dialogOpen: profileOpen || tutorialsOpen || naming || pendingLeave !== null || offer !== null,
+    dialogOpen:
+      profileOpen ||
+      friendsOpen ||
+      tutorialsOpen ||
+      naming ||
+      pendingLeave !== null ||
+      offer !== null,
     unsaved: unsavedNote !== null || unsavedVisit === visit.n,
     collectionClear,
   });
@@ -407,6 +430,23 @@ export default function App() {
       setJoin({ ...join, started: true });
     }
   }, [join, phase, screen.kind]);
+
+  // The add-me dialog starts once nothing else is open and no invite flow is: the tour, a guide
+  // and the join flow all go first (AC-F4.20, AC-F4.21).
+  useEffect(() => {
+    if (addMe === null || addMe.started || join !== null || joinPaste !== null) return;
+    if (joinFlowStarts({ pending: true, phase, practice: screen.kind === 'practice' })) {
+      setAddMe({ ...addMe, started: true });
+    }
+  }, [addMe, join, joinPaste, phase, screen.kind]);
+
+  /** Ends the add-me dialog, using the link up whatever it came to. */
+  const closeAddMe = (result?: { announce?: string; openFriends?: boolean }) => {
+    if (addMe) clearFriend(browserStorage(), addMe.raw);
+    setAddMe(null);
+    if (result?.announce) setAnnouncement(result.announce);
+    if (result?.openFriends) setFriendsOpen(true);
+  };
 
   /**
    * Ends the join flow. Null stays where the user is (Cancel, Close, OK and Escape). Otherwise it
@@ -462,8 +502,11 @@ export default function App() {
         } else goTo(to);
         return true;
       }
-      default:
-        // The friend and join targets arrive with the friends feature.
+      case 'friends':
+        setFriendsOpen(true);
+        return true;
+      case 'join':
+        setJoin({ raw: target.token, started: true, stashed: false, member: target.member });
         return true;
     }
   };
@@ -945,6 +988,7 @@ export default function App() {
         key="join-flow"
         raw={join.raw}
         ready={joinFlowReady({ loaded: sync.loaded, profileStatus: profile.status })}
+        member={join.member}
         onClose={closeJoin}
       />
     ) : null;
@@ -991,6 +1035,7 @@ export default function App() {
       header={
         <Header
           onOpenProfile={() => setProfileOpen(true)}
+          onOpenFriends={() => setFriendsOpen(true)}
           onOpenTutorials={() => setTutorialsOpen(true)}
           bell={
             <NotificationBell
@@ -1092,6 +1137,7 @@ export default function App() {
         />
       )}
       {joinFlow}
+      {addMe?.started && <AddMeFlow key="add-me-flow" raw={addMe.raw} onClose={closeAddMe} />}
       {joinPaste !== null && (
         <JoinSessionDialog
           onCancel={() => {
@@ -1116,6 +1162,15 @@ export default function App() {
         />
       )}
       {profileOpen && <ProfileDialog onClose={() => setProfileOpen(false)} />}
+      {friendsOpen && (
+        <FriendsDialog
+          onClose={() => setFriendsOpen(false)}
+          onOpenProfile={() => {
+            setFriendsOpen(false);
+            setProfileOpen(true);
+          }}
+        />
+      )}
       {tutorialsOpen && (
         <TutorialsDialog
           onChoose={(tutorial) => {
@@ -1196,6 +1251,7 @@ export default function App() {
             phase === 'off' &&
             !whatsNewOpen &&
             !profileOpen &&
+            !friendsOpen &&
             !tutorialsOpen &&
             !naming &&
             offer === null &&

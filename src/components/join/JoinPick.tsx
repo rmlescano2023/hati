@@ -7,6 +7,7 @@ import { formatLocalDate, pluralize } from '../../lib/format';
 import {
   JOIN_CONFIRM_REST,
   JOIN_SHARED_REST,
+  claimableMembers,
   joinConfirmLine,
   joinMatch,
   joinPromptView,
@@ -27,6 +28,8 @@ type Props = {
   onCancel: () => void;
   /** Open on the list rather than the confirm, as after someone else took the matched member. */
   startWithList?: boolean;
+  /** The member a friend's invitation named; used while it is still claimable (AC-F2.16). */
+  member?: string;
 };
 
 /**
@@ -35,14 +38,25 @@ type Props = {
  * them. Otherwise, or after "Not you?", it is the list. The organizer's member is never in either,
  * because the preview doesn't carry it (round 4).
  */
-export function JoinPick({ preview, busy, error, onJoin, onCancel, startWithList = false }: Props) {
+export function JoinPick({
+  preview,
+  busy,
+  error,
+  onJoin,
+  onCancel,
+  startWithList = false,
+  member,
+}: Props) {
   const profile = useProfile();
   const [wantsList, setWantsList] = useState(startWithList);
   const [choice, setChoice] = useState<string | null>(null);
   const [remember, setRemember] = useState(true);
   const body = useRef<HTMLDivElement>(null);
 
-  const match = profile.status === 'ready' ? joinMatch(preview, profile) : null;
+  // A member named by a sent invitation wins over the profile's match, but only while it can still
+  // be claimed; otherwise the dialog behaves as it does for any link.
+  const sent = member !== undefined && claimableMembers(preview).includes(member) ? member : null;
+  const match = sent ?? (profile.status === 'ready' ? joinMatch(preview, profile) : null);
   const view = joinPromptView(match, wantsList);
   const selected = view === 'confirm' ? match : choice;
   const offer = rememberOffer(profile, selected);

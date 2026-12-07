@@ -9,6 +9,11 @@ const ENDPOINT = '/api/invites';
 /** The link an organizer shares, and who has joined through it. */
 export type InviteLink = { token: string; participants: Participant[] };
 
+/** What sending a session to a friend came to; the dialog turns each into its message. */
+export type SendAnswer =
+  | { result: 'sent' | 'already_joined' | 'all_paid' | 'gone' | 'failed' }
+  | { result: 'taken'; participants: Participant[] };
+
 /**
  * The requests behind the invite link, with no state of their own: each dialog that uses them
  * keeps what it needs. Every one resolves rather than rejects, so a caller reads the outcome
@@ -80,5 +85,29 @@ export function useInvites() {
     [post],
   );
 
-  return useMemo(() => ({ getLink, preview, join }), [getLink, preview, join]);
+  /** Sends a finished session to an accepted friend as `member` (US-F4.5). */
+  const send = useCallback(
+    async (sessionId: string, friendId: string, member: string): Promise<SendAnswer> => {
+      try {
+        const { status, body } = await post({ sessionId, friendId, member });
+        const b = body as { code?: unknown; participants?: unknown } | null;
+        if (status === 201) return { result: 'sent' };
+        if (status === 409 && b?.code === 'already_joined') return { result: 'already_joined' };
+        if (status === 409 && b?.code === 'all_paid') return { result: 'all_paid' };
+        if (status === 409 && b?.code === 'taken') {
+          return {
+            result: 'taken',
+            participants: Array.isArray(b.participants) ? (b.participants as Participant[]) : [],
+          };
+        }
+        // A 404, a removed friend or anything unexpected: the dialog has nothing more to try.
+        return { result: 'gone' };
+      } catch {
+        return { result: 'failed' };
+      }
+    },
+    [post],
+  );
+
+  return useMemo(() => ({ getLink, preview, join, send }), [getLink, preview, join, send]);
 }
