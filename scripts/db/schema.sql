@@ -151,3 +151,86 @@ create table if not exists payment_claims (
 );
 
 create index if not exists payment_claims_session_id_idx on payment_claims (session_id);
+
+-- The account's own payment methods (F3): a JSON array of 0 to 3 methods, validated by
+-- src/lib/payMethods.ts. The order is the preference, so the first is the preferred one and no
+-- flag or constraint is needed to keep exactly one. Methods are always read and replaced as a set,
+-- which is why they are a sub-document on the row rather than a table. Null means none, as does [].
+alter table users add column if not exists pay_methods jsonb;
+
+-- The account's personal add-me link token (F4): 128 random bits from the server, base64url (22
+-- characters), like invite_token. Null until the account first asks for its link; Reset replaces
+-- it, so the old link stops working at once.
+alter table users add column if not exists friend_token text;
+
+create unique index if not exists users_friend_token_idx
+  on users (friend_token) where friend_token is not null;
+
+-- The receivers' payment details as the SOA prints them (F1): a JSON array of
+-- { member, methods }, receivers only, in Net Balances order. Only the save that finishes the
+-- session writes it, and nothing changes it after, as with due_date. Null means the session was
+-- finished before 0.14.0, or finished with no details for anyone; nothing is backfilled.
+alter table expense_sessions add column if not exists pay_to jsonb;
+
+-- An account's private saved contacts: people who aren't on Hati, with their payment details (F3).
+-- No other account ever reads, matches against or changes them.
+create table if not exists contacts (
+  id         text primary key,          -- client-minted "ct_xxx", so a retried save is idempotent
+  user_id    text not null references users (id) on delete cascade,
+  name       text not null,             -- tidied as a profile name is
+  nicknames  text[] not null default '{}',
+  methods    jsonb not null default '[]'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists contacts_user_id_idx on contacts (user_id);
+
+-- One contact per name per account, ignoring case.
+create unique index if not exists contacts_user_name_idx on contacts (user_id, lower(name));
+
+-- One row per pair of accounts (F4): a request, then a friendship. Removing a friend deletes the
+-- row, so the pair starts again from nothing. The unique index on the unordered pair makes A->B and
+-- B->A impossible at once.
+create table if not exists friendships (
+  id           text primary key,        -- server-minted "fr_xxx"; the only handle a client holds
+  requester_id text not null references users (id) on delete cascade,
+  addressee_id text not null references users (id) on delete cascade,
+  status       text not null default 'pending'
+                 check (status in ('pending', 'accepted', 'declined')),
+  created_at   timestamptz not null default now(),
+  decided_at   timestamptz,
+  check (requester_id <> addressee_id)
+);
+
+create unique index if not exists friendships_pair_idx
+  on friendships (least(requester_id, addressee_id), greatest(requester_id, addressee_id));
+
+create index if not exists friendships_requester_idx on friendships (requester_id);
+
+create index if not exists friendships_addressee_idx on friendships (addressee_id);
+
+-- In-app notifications (F2), written in the same transaction as the action that causes them.
+-- `type` has no check constraint, unlike the status columns: adding a type later would mean
+-- dropping and re-adding a constraint, which can't be written as `if not exists`. The union in
+-- src/types/index.ts is the guard. `data` holds the text the notification needs (member names,
+-- amounts, the session's title), fixed when it is made. The actor's account id is never sent to a
+-- client; only their profile name is, read live.
+create table if not exists notifications (
+  id         text primary key,          -- server-minted "ntf_xxx"
+  user_id    text not null references users (id) on delete cascade,  -- the recipient
+  type       text not null,
+  actor_id   text references users (id) on delete set null,
+  session_id text references expense_sessions (id) on delete cascade,
+  data       jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  read_at    timestamptz
+);
+
+create index if not exists notifications_user_created_idx
+  on notifications (user_id, created_at desc);
+
+create index if not exists notifications_unread_idx
+  on notifications (user_id) where read_at is null;
+
+create index if not exists notifications_session_id_idx on notifications (session_id);
