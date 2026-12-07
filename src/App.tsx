@@ -441,11 +441,16 @@ export default function App() {
   }, [addMe, join, joinPaste, phase, screen.kind]);
 
   /** Ends the add-me dialog, using the link up whatever it came to. */
-  const closeAddMe = (result?: { announce?: string; openFriends?: boolean }) => {
+  const closeAddMe = (result?: {
+    announce?: string;
+    openFriends?: boolean;
+    openProfile?: true;
+  }) => {
     if (addMe) clearFriend(browserStorage(), addMe.raw);
     setAddMe(null);
     if (result?.announce) setAnnouncement(result.announce);
     if (result?.openFriends) setFriendsOpen(true);
+    if (result?.openProfile) setProfileOpen(true);
   };
 
   /**
@@ -1164,6 +1169,13 @@ export default function App() {
       {profileOpen && <ProfileDialog onClose={() => setProfileOpen(false)} />}
       {friendsOpen && (
         <FriendsDialog
+          canAdd={phase === 'off' && screen.kind !== 'practice'}
+          onInvite={(token) => {
+            // Friends closes and the ordinary join flow opens on the link, as New Collection's
+            // does (AC-F4.53). There is no stash, and nothing about friends is said.
+            setFriendsOpen(false);
+            setJoin({ raw: token, started: true, stashed: false });
+          }}
           onClose={() => setFriendsOpen(false)}
           onOpenProfile={() => {
             setFriendsOpen(false);

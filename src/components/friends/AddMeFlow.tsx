@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Button } from '../shared/Button';
 import { ModalDialog } from '../shared/ModalDialog';
+import { useProfile } from '../../context/ProfileContext';
 import { previewFrom, replyCode, useFriendActions } from '../../hooks/useFriends';
+import { closeOnly, stageAfterPreview, type Stage } from '../../lib/friendLink';
 import { isInviteToken } from '../../lib/joinedSessions';
-import type { FriendLinkOutcome } from '../../types';
 import confirm from '../shared/ConfirmDialog.module.css';
+import { NameFirstStep } from './NameFirstStep';
 
 type Props = {
   /** The token as it came off the address, not yet checked. */
   raw: string;
   /** Ends the flow. `announce` is what a screen reader hears; `openFriends` opens the Friends page. */
-  onClose: (result?: { announce?: string; openFriends?: boolean }) => void;
+  onClose: (result?: { announce?: string; openFriends?: boolean; openProfile?: true }) => void;
+  /**
+   * Where the token came from. Opened from the Friends page's Add friend, "own" and "friends" offer
+   * Close only, because Friends is already open behind it (A21).
+   */
+  from?: 'link' | 'friends';
 };
-
-type Stage = 'checking' | 'failed' | 'dead_link' | FriendLinkOutcome;
 
 const TOO_MANY =
   'You have 50 friend requests waiting for an answer. Wait for some to be accepted before sending more.';
@@ -25,8 +30,10 @@ const SEND_FAILED = "Couldn't send the request. Check your connection and try ag
  * says so. The token is checked on the server before anything is offered, and a value that isn't
  * even shaped like a token is a dead link without a request.
  */
-export function AddMeFlow({ raw, onClose }: Props) {
+export function AddMeFlow({ raw, onClose, from = 'link' }: Props) {
   const actions = useFriendActions();
+  const profile = useProfile();
+  const named = !(profile.status === 'ready' && profile.displayName === null);
   const [stage, setStage] = useState<Stage>(isInviteToken(raw) ? 'checking' : 'dead_link');
   const [name, setName] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -42,7 +49,7 @@ export function AddMeFlow({ raw, onClose }: Props) {
       const result = previewFrom(reply);
       if (result) {
         setName(result.name);
-        setStage(result.outcome);
+        setStage(stageAfterPreview(result.outcome, named));
       } else if (reply?.status === 404 && replyCode(reply) === 'dead_link') {
         setStage('dead_link');
       } else {
@@ -52,7 +59,7 @@ export function AddMeFlow({ raw, onClose }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [raw, attempt, actions]);
+  }, [raw, attempt, actions, named]);
 
   const who = name ?? 'A Hati user';
   const stay = () => onClose();
@@ -72,6 +79,7 @@ export function AddMeFlow({ raw, onClose }: Props) {
             : `Friend request sent to ${who}.`,
       });
     } else if (reply?.status === 404 && code === 'dead_link') setStage('dead_link');
+    else if (reply?.status === 409 && code === 'no_name') setStage('no_name');
     else if (reply?.status === 409 && code === 'own_link') setStage('own');
     else if (reply?.status === 409 && code === 'already_friends') setStage('friends');
     else if (reply?.status === 409 && code === 'too_many_requests') setError(TOO_MANY);
@@ -108,6 +116,7 @@ export function AddMeFlow({ raw, onClose }: Props) {
   );
 
   const openFriends = () => onClose({ openFriends: true });
+  const closeAlone = closeOnly(stage, from);
 
   switch (stage) {
     case 'checking':
@@ -128,16 +137,33 @@ export function AddMeFlow({ raw, onClose }: Props) {
       return dialog(
         'This is your add-me link',
         'Share it with people you want to add as friends on Hati.',
-        [
-          { label: 'Close', onClick: stay },
-          { label: 'Open Friends', primary: true, onClick: openFriends },
-        ],
+        closeAlone
+          ? [{ label: 'Close', primary: true, onClick: stay }]
+          : [
+              { label: 'Close', onClick: stay },
+              { label: 'Open Friends', primary: true, onClick: openFriends },
+            ],
       );
     case 'friends':
-      return dialog("You're already friends", `You and ${who} are already friends on Hati.`, [
-        { label: 'Close', onClick: stay },
-        { label: 'Open Friends', primary: true, onClick: openFriends },
-      ]);
+      return dialog(
+        "You're already friends",
+        `You and ${who} are already friends on Hati.`,
+        closeAlone
+          ? [{ label: 'Close', primary: true, onClick: stay }]
+          : [
+              { label: 'Close', onClick: stay },
+              { label: 'Open Friends', primary: true, onClick: openFriends },
+            ],
+      );
+    case 'no_name':
+      return (
+        <NameFirstStep
+          idPrefix="add-me"
+          title="Set your name first"
+          onCancel={stay}
+          onOpenProfile={() => onClose({ openProfile: true })}
+        />
+      );
     case 'requested':
       return dialog(
         'Request already sent',

@@ -164,8 +164,9 @@ describe('App.tsx and the join flow', () => {
 
   it("clears only a stashed flow's link", () => {
     expect(count('stashed: true')).toBe(1);
-    // The paste dialog and a "Session sent to you" notification both start a flow with no stash.
-    expect(count('stashed: false')).toBe(2);
+    // The paste dialog, a "Session sent to you" notification and Add friend's invite link all start
+    // a flow with no stash.
+    expect(count('stashed: false')).toBe(3);
   });
 
   it('draws one keyed flow in both the loading and the main return', () => {

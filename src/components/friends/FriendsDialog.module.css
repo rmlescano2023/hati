@@ -18,6 +18,11 @@
 }
 
 @media (max-width: 640px) {
+  .add {
+    width: 100%;
+    min-height: 44px;
+  }
+
   /* Full screen, centred in the visible part so the keyboard never covers a field. `className`
      comes last in the dialog's cascade, so these win over the sheet rules. */
   .dialog {

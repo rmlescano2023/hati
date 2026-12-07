@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '../shared/Button';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { MethodDetails } from '../payments/MethodDetails';
+import { useProfile } from '../../context/ProfileContext';
 import { replyCode, useFriendActions, useFriends } from '../../hooks/useFriends';
 import { formatLocalDate, joinNames } from '../../lib/format';
 import type { Friend } from '../../types';
@@ -15,9 +16,13 @@ const TOO_MANY =
 const SEND_FAILED = "Couldn't send the request. Check your connection and try again.";
 
 type Props = {
-  /** Closes Friends and opens Profile, for the add-me block. */
+  /** Closes Friends and opens Profile, for the add-me block and the name-first note. */
   onOpenProfile: () => void;
+  /** A line to announce when the page loads, such as the result of an add-me flow. */
+  announce?: string;
 };
+
+const NAME_FIRST = "Set your name in Profile first, so people can see who's asking to be friends.";
 
 /**
  * The Friends page's "Friends on Hati": requests, friends, sent requests, suggestions and the
@@ -25,14 +30,17 @@ type Props = {
  * holds, shown payment details included, is local state, so reopening the page masks it all again
  * (AC-M5). A friend's details can't be changed here; the only action on a friend is Remove.
  */
-export function FriendsOnHati({ onOpenProfile }: Props) {
+export function FriendsOnHati({ onOpenProfile, announce }: Props) {
   const friends = useFriends();
+  const profile = useProfile();
+  // No name: nothing here can send a request, whichever way it is sent (BR-FR13).
+  const unnamed = profile.status === 'ready' && profile.displayName === null;
   const actions = useFriendActions();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [sending, setSending] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const [removing, setRemoving] = useState<Friend | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(announce ?? '');
   const baseId = useId();
 
   const setRowError = (key: string, text: string | null) =>
@@ -67,6 +75,8 @@ export function FriendsOnHati({ onOpenProfile }: Props) {
       setRowError(ref, `${name} can't be added from here any more. Ask for their add-me link.`);
       friends.dropSuggestion(ref);
       friends.reload();
+    } else if (reply?.status === 409 && code === 'no_name') {
+      setRowError(ref, NAME_FIRST);
     } else if (reply?.status === 409 && code === 'too_many_requests') {
       setRowError(ref, TOO_MANY);
     } else if (reply?.status === 409 && code === 'already_friends') {
@@ -230,25 +240,44 @@ export function FriendsOnHati({ onOpenProfile }: Props) {
           {friends.suggestions.length > 0 && (
             <div className={styles.part}>
               <h4 className={styles.subheading}>People you may know</h4>
+              {unnamed && (
+                <>
+                  <p className={styles.note}>{NAME_FIRST}</p>
+                  <div>
+                    <Button size="sm" className={styles.touch} onClick={onOpenProfile}>
+                      Open Profile
+                    </Button>
+                  </div>
+                </>
+              )}
               <ul className={styles.list}>
                 {friends.suggestions.map((s) => (
                   <li key={s.ref} className={styles.item}>
                     <div className={styles.row}>
                       <span className={styles.name}>{s.name}</span>
-                      <Button
-                        size="sm"
-                        className={styles.touch}
-                        disabled={sending !== null}
-                        aria-label={`Add ${s.name} as a friend`}
-                        onClick={() => void addFriend(s.ref, s.name)}
-                      >
-                        {sending === s.ref ? 'Sending…' : 'Add friend'}
-                      </Button>
+                      {!unnamed && (
+                        <Button
+                          size="sm"
+                          className={styles.touch}
+                          disabled={sending !== null}
+                          aria-label={`Add ${s.name} as a friend`}
+                          onClick={() => void addFriend(s.ref, s.name)}
+                        >
+                          {sending === s.ref ? 'Sending…' : 'Add friend'}
+                        </Button>
+                      )}
                     </div>
                     {rowErrors[s.ref] !== undefined && (
                       <p role="alert" className={styles.error}>
                         {rowErrors[s.ref]}
                       </p>
+                    )}
+                    {rowErrors[s.ref] === NAME_FIRST && !unnamed && (
+                      <div>
+                        <Button size="sm" className={styles.touch} onClick={onOpenProfile}>
+                          Open Profile
+                        </Button>
+                      </div>
                     )}
                   </li>
                 ))}

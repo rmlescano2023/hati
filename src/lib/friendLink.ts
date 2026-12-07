@@ -3,6 +3,7 @@
  * and building the link a person shares. It mirrors `joinLink.ts` and, like it, is browser only.
  */
 
+import type { FriendLinkOutcome } from '../types';
 import { isInviteToken } from './joinedSessions';
 import { JOIN_RAW_MAX, tokenAfterParam, type JoinStorage } from './joinLink';
 
@@ -80,3 +81,16 @@ export function addFriendInputFrom(text: string): AddFriendInput | null {
 
 /** The link a person shares, on whichever address the app is open at. */
 export const friendUrl = (origin: string, token: string): string => `${origin}/?friend=${token}`;
+
+/** What the add-me dialog is showing. */
+export type Stage = 'checking' | 'failed' | 'dead_link' | 'no_name' | FriendLinkOutcome;
+
+/** The stage a successful check leads to. Only a request that would be sent needs a name. */
+export function stageAfterPreview(outcome: FriendLinkOutcome, named: boolean): Stage {
+  return outcome === 'open' && !named ? 'no_name' : outcome;
+}
+
+/** Whether a stage offers Close alone, as the primary button. */
+export function closeOnly(stage: Stage, from: 'link' | 'friends'): boolean {
+  return from === 'friends' && (stage === 'own' || stage === 'friends');
+}
