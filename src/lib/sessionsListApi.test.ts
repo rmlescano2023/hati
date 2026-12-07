@@ -11,6 +11,9 @@ import handler from '../../api/sessions/index';
 const db = vi.hoisted(() => ({
   sessions: [] as unknown[],
   calls: [] as unknown[][],
+  /** What the unread count query answers. */
+  unread: 0,
+  statements: [] as { text: string; values: unknown[] }[],
 }));
 
 // The real `_shared.js` creates its pool on import, which needs no database here.
@@ -21,6 +24,12 @@ vi.mock('../../api/_shared.js', async (importOriginal) => {
   return {
     ...real,
     getUserId: async () => 'user_a',
+    pool: {
+      sql: (strings: TemplateStringsArray, ...values: unknown[]) => {
+        db.statements.push({ text: strings.join('?').replace(/\s+/g, ' ').trim(), values });
+        return Promise.resolve({ rows: [{ unread: db.unread }] });
+      },
+    },
     ensureUser: async () => {},
     loadSessions: async (...args: unknown[]) => {
       db.calls.push(args);
@@ -71,6 +80,8 @@ const session = (over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   db.sessions = [session()];
   db.calls = [];
+  db.unread = 0;
+  db.statements = [];
 });
 
 describe('GET /api/sessions state (round 3, item 5)', () => {
@@ -84,9 +95,26 @@ describe('GET /api/sessions state (round 3, item 5)', () => {
   it('answers a check with only the state, equal to the load header for the same data', async () => {
     const full = await get({ joined: '1' });
     const check = await get({ joined: '1', check: '1' });
-    expect(check.body).toEqual({ state: full.headers['X-Hati-State'] });
+    expect(check.body).toEqual({ state: full.headers['X-Hati-State'], unread: 0 });
     expect(Array.isArray(check.body)).toBe(false);
     expect(check.headers['X-Hati-State']).toBeUndefined();
+  });
+
+  it('carries the unread count on a check and a full load, scoped to the caller (AC-F2.3)', async () => {
+    db.unread = 4;
+    const check = await get({ joined: '1', check: '1' });
+    expect(check.body).toMatchObject({ unread: 4 });
+    const full = await get({ joined: '1' });
+    expect(full.headers['X-Hati-Unread']).toBe('4');
+    expect(db.statements[0].text).toContain('from notifications');
+    expect(db.statements[0].values).toEqual(['user_a']);
+  });
+
+  it('keeps the state the same whatever the unread count is (BR-NT5)', async () => {
+    const a = (await get({ joined: '1', check: '1' })).body as { state: string };
+    db.unread = 9;
+    const b = (await get({ joined: '1', check: '1' })).body as { state: string };
+    expect(b.state).toBe(a.state);
   });
 
   it('changes the state when what a viewer can see changes, and not for activity alone', async () => {

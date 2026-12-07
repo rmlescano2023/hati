@@ -193,6 +193,19 @@ export function parseSessionIdQuery(raw: unknown): string | null {
 }
 
 /**
+ * The body of a mark-read request: `{ upTo }`, the id of the newest notification the panel showed,
+ * and nothing else. An id and not a time, because a browser time has milliseconds while the
+ * stored one has microseconds, and the row it was read from would never compare as read.
+ */
+export function parseNotificationsRead(raw: unknown): { upTo: string } | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const keys = Object.keys(raw);
+  if (keys.length !== 1 || keys[0] !== 'upTo') return null;
+  const { upTo } = raw as { upTo: unknown };
+  return typeof upTo === 'string' && /^ntf_[A-Za-z0-9]{1,64}$/.test(upTo) ? { upTo } : null;
+}
+
+/**
  * Whether a session list asks for the sessions the caller joined too. Only the exact value `1`
  * does, so a tab still on an older bundle, which sends no flag, keeps getting owned sessions only.
  */

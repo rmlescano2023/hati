@@ -5,6 +5,7 @@ import { sessionDisplayTitle } from '../src/lib/sessionLabel.js';
 import { everyLinePaid } from '../src/lib/collection.js';
 import type { InviteAnswer, InvitePreview, Payment, PurchaseRecord } from '../src/types';
 import { ensureUser, getUserId, iso, loadSessions, pool } from './_shared.js';
+import { notify } from './_notify.js';
 import { parseInviteInput } from './_validate.js';
 
 const DEAD_LINK = { error: "This link doesn't work any more.", code: 'dead_link' } as const;
@@ -139,6 +140,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await client.sql`
       insert into session_participants (session_id, user_id, member)
       values (${rows[0].id}, ${userId}, ${input.member})`;
+    // The organizer is told in the join's own transaction (BR-NT2). They can never reach this
+    // path, since `outcomeFor` answers `own`, and `notify` skips a self-notification anyway.
+    await notify(client, {
+      userId: rows[0].user_id,
+      type: 'member_joined',
+      actorId: userId,
+      sessionId: rows[0].id,
+      data: { title: outcome.preview.title, member: input.member },
+    });
     await client.sql`commit`;
 
     const [session] = await loadSessions(userId, rows[0].id, true);

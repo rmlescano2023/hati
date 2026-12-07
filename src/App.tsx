@@ -26,6 +26,7 @@ import { PracticeExpenses } from './components/onboarding/guides/PracticeExpense
 import { JoinFlow } from './components/join/JoinFlow';
 import { JoinSessionDialog } from './components/join/JoinSessionDialog';
 import { PlusMenu } from './components/layout/PlusMenu';
+import { NotificationBell } from './components/notifications/NotificationBell';
 import type { ScreenShape } from './components/onboarding/steps';
 import { finishSoaJobs } from './hooks/useFinishSoa';
 import { useInvites } from './hooks/useInvites';
@@ -36,6 +37,7 @@ import { whatsNewNotes } from './lib/whatsNew';
 import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collection';
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
+import { notificationTarget } from './lib/notifications';
 import { isPracticeId } from './lib/practiceId';
 import { decidePop, failedCreateBy, fixScreen, releaseBy } from './lib/historyNav';
 import {
@@ -51,7 +53,7 @@ import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
-import type { PayTo, Session } from './types';
+import type { NotificationItem, PayTo, Session } from './types';
 import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
@@ -273,6 +275,7 @@ export default function App() {
   const [pendingLeave, setPendingLeave] = useState<
     | { kind: 'tutorial'; tutorial: Tutorial; via: 'help' | 'menu'; mark: boolean }
     | { kind: 'history'; delta: number }
+    | { kind: 'screen'; to: RealScreen }
     | null
   >(null);
   /** Set once the answer to a Back or Forward is Discard, so the move that follows isn't asked again. */
@@ -427,6 +430,42 @@ export default function App() {
     // page starts again to land on the new card. Every other move keeps it mounted.
     setCollectionMount((m) => m + 1);
     if (to.announce) setAnnouncement(to.announce);
+  };
+
+  /**
+   * Lands on a screen the way a join does: at the top, as a new Back step, and with Collection
+   * started again when it is already up, so a tap lands on the card.
+   */
+  const goTo = (to: RealScreen) => {
+    window.scrollTo(0, 0);
+    navigate(to, 'push');
+    setCollectionMount((m) => m + 1);
+  };
+
+  /**
+   * Where a tap on a notification goes. False keeps the panel open, which then says the session
+   * isn't there any more (AC-F2.15). Unsaved Expenses work is asked about first, as it is before a
+   * tutorial.
+   */
+  const openFromNotification = (item: NotificationItem): boolean => {
+    const target = notificationTarget(item);
+    switch (target.kind) {
+      case 'session': {
+        if (!sessions.some((s) => s.id === target.sessionId)) return false;
+        const to: RealScreen = {
+          kind: 'collection',
+          openSessionId: target.sessionId,
+          arrival: 'open',
+        };
+        if (screen.kind === 'session' && unsavedNote !== null) {
+          setPendingLeave({ kind: 'screen', to });
+        } else goTo(to);
+        return true;
+      }
+      default:
+        // The friend and join targets arrive with the friends feature.
+        return true;
+    }
   };
 
   /** The control to focus once "New Collection" and any join flow it started have closed without landing. */
@@ -953,6 +992,12 @@ export default function App() {
         <Header
           onOpenProfile={() => setProfileOpen(true)}
           onOpenTutorials={() => setTutorialsOpen(true)}
+          bell={
+            <NotificationBell
+              inert={phase === 'running' || screen.kind === 'practice'}
+              onOpen={openFromNotification}
+            />
+          }
         />
       }
       nav={nav}
@@ -1098,6 +1143,8 @@ export default function App() {
             // Launching replaces the workspace, which drops the staged items or ends the
             // saved-item edit with the saved item unchanged, as leaving does today.
             launch(pending.tutorial, pending.via, pending.mark);
+          } else if (pending.kind === 'screen') {
+            goTo(pending.to);
           } else {
             // The move goes ahead as a traversal, so the Forward stack is kept. Showing the new
             // screen unmounts Expenses, which drops the work as leaving does today (AC-BH9.3).

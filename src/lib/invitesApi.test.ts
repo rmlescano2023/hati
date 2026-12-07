@@ -327,6 +327,7 @@ describe('POST /api/invites: join', () => {
       'select r.id, r.date::text',
       'select id, debtor,',
       'insert into session_participants',
+      'insert into notifications',
       'commit',
       'loadSessions',
     ]);
@@ -337,6 +338,24 @@ describe('POST /api/invites: join', () => {
       'user_b',
       'Ben',
     ]);
+  });
+
+  it('tells the organizer who joined and as whom, in the join transaction (AC-F2.3)', async () => {
+    await call({ token: TOKEN, member: 'Ben' });
+    const [note] = sent('insert into notifications');
+    // id, recipient, type, actor, session, data
+    expect(note.values.slice(1, 5)).toEqual(['user_a', 'member_joined', 'user_b', 'session_1']);
+    expect(JSON.parse(note.values[5] as string)).toEqual({ title: 'Bali Trip', member: 'Ben' });
+    expect(order().indexOf('insert into notifications')).toBeLessThan(order().indexOf('commit'));
+    expect(note.text).toContain('clock_timestamp()');
+  });
+
+  it('writes no notification for an outcome that is not a join (AC-F2.23)', async () => {
+    db.lookup = lookupRow({ user_id: 'user_b' });
+    await call({ token: TOKEN, member: 'Ben' });
+    db.joiners = [{ user_id: 'user_c', member: 'Carla' }];
+    await call({ token: TOKEN, member: 'Carla' });
+    expect(sent('insert into notifications')).toHaveLength(0);
   });
 
   it('runs ensureUser before the transaction begins', async () => {
