@@ -76,6 +76,9 @@ export function ModalDialog({ labelledBy, onCancel, children }: Props) {
       aria-labelledby={labelledBy}
       onCancel={(e) => {
         e.preventDefault();
+        // A dialog opened from inside another is still its React child, so without this its
+        // Escape would reach the outer dialog's handler too and close both.
+        e.stopPropagation();
         cancel();
       }}
       onPointerDown={(e) => {

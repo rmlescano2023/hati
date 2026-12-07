@@ -51,7 +51,7 @@ import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
-import type { Session } from './types';
+import type { PayTo, Session } from './types';
 import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
@@ -135,7 +135,12 @@ export default function App() {
   // here rather than in Summary because Summary unmounts as the app moves on, and the invite
   // request needs Clerk. The screen it lands on reads the job's progress.
   const startFinishSoa = useCallback(
-    (session: Session, closeSaved: Promise<boolean>, dueDate: string | null) => {
+    (
+      session: Session,
+      closeSaved: Promise<boolean>,
+      dueDate: string | null,
+      payTo: PayTo | null,
+    ) => {
       finishSoaJobs.start(session.id, () =>
         runFinishSoa({
           needsLink: !isPracticeId(session.id) && !everyLinePaid(session),
@@ -153,6 +158,8 @@ export default function App() {
                 // From the dialog, because `session` is the copy from before the close and has
                 // no date yet.
                 dueDate,
+                // The same, and the same list the finishing save stores (BR-PD6).
+                payTo,
               });
             } catch (err) {
               if (import.meta.env.DEV) console.warn('soa: could not create the PDF at finish', err);
@@ -1225,10 +1232,10 @@ export default function App() {
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
-          onClosed={(closeSaved, dueDate) => {
+          onClosed={(closeSaved, dueDate, payTo) => {
             // Before the move, so Collection finds the job already preparing.
             const finished = sessions.find((s) => s.id === screen.sessionId);
-            if (finished) startFinishSoa(finished, closeSaved, dueDate);
+            if (finished) startFinishSoa(finished, closeSaved, dueDate, payTo);
             window.scrollTo(0, 0);
             navigate(
               { kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' },

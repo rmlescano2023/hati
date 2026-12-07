@@ -3,6 +3,7 @@ import { Button } from '../shared/Button';
 import { ClearableInput } from '../shared/ClearableInput';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { useSessionsStore } from '../../context/SessionsStoreContext';
+import { HowToPayDialog } from './HowToPayDialog';
 import {
   formatCents,
   pairPaymentIds,
@@ -23,7 +24,7 @@ import {
   withdrawMessage,
   youSaidLine,
 } from '../../lib/joinedSessions';
-import type { Claim, Payment } from '../../types';
+import type { Claim, PayMethod, Payment } from '../../types';
 import styles from './LineRow.module.css';
 
 /**
@@ -56,6 +57,13 @@ type Props = {
   decider?: string;
   /** Says what happened, for a screen reader, where the line's own card may have moved on. */
   onAnnounce?: (text: string) => void;
+  /** The session's title, for the "How to pay" dialog's note. */
+  title?: string;
+  /**
+   * The creditor's payment details as fixed at Finish. A line you owe shows "How to pay" only when
+   * there are some (BR-PD8); nothing is ever looked up live.
+   */
+  payMethods?: PayMethod[];
 };
 
 const STATUS_LABEL: Record<LineStatus, string> = {
@@ -79,6 +87,8 @@ export function LineRow({
   inHistory = false,
   decider = 'the organizer',
   onAnnounce,
+  title = '',
+  payMethods = [],
 }: Props) {
   const { addPayments, removePayment, addClaims, decideClaim, removeClaim } = useSessionsStore();
   const owedToYou = line.direction === 'owedToYou';
@@ -94,6 +104,7 @@ export function LineRow({
   const [undoing, setUndoing] = useState<Payment | null>(null);
   const [declining, setDeclining] = useState<Claim | null>(null);
   const [withdrawing, setWithdrawing] = useState<Claim | null>(null);
+  const [howTo, setHowTo] = useState(false);
   // A refusal of a decision, by claim, shown on its entry, or under the figures once the entry is
   // gone (a withdrawn claim's confirm).
   const [entryErrors, setEntryErrors] = useState(new Map<string, string>());
@@ -239,6 +250,21 @@ export function LineRow({
   const shownIds = new Set([...line.claims, ...line.declined].map((c) => c.id));
   const orphanErrors = [...entryErrors].filter(([id]) => !shownIds.has(id));
 
+  // Last in the actions, so the first button is still the one that opens the form. Never on a
+  // line owed to you, a paid-up line or History: there is nothing to pay (BR-PD8).
+  const howToPay =
+    !owedToYou && payMethods.length > 0 ? (
+      <Button
+        size="sm"
+        variant="ghost"
+        className="link-action"
+        aria-label={`How to pay ${other}`}
+        onClick={() => setHowTo(true)}
+      >
+        How to pay
+      </Button>
+    ) : null;
+
   return (
     <div
       className={styles.line}
@@ -334,6 +360,7 @@ export function LineRow({
                 >
                   I&apos;ve paid it all
                 </Button>
+                {howToPay}
               </>
             ) : (
               <>
@@ -357,6 +384,7 @@ export function LineRow({
                 >
                   Mark fully paid
                 </Button>
+                {howToPay}
               </>
             )}
           </div>
@@ -462,6 +490,15 @@ export function LineRow({
         </ul>
       )}
 
+      {howTo && (
+        <HowToPayDialog
+          creditor={other}
+          title={title}
+          openCents={line.openCents}
+          methods={payMethods}
+          onClose={() => setHowTo(false)}
+        />
+      )}
       <ConfirmDialog
         open={undoing !== null}
         title="Undo this payment?"

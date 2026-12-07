@@ -444,7 +444,10 @@ describe('no new onboarding targets (BR-G7, BR-G8)', () => {
 
   it('leaves CollectionCard with exactly its two targets', () => {
     const card = source('./CollectionCard.tsx');
-    const target = "data-tour={group.direction === 'owedToYou' ? 'collection-owed' : undefined}";
+    // The You owe group carries its own target now (payment-details.md, 6.8); the element is the
+    // same one, and `collection-owed` keeps its name and condition.
+    const target =
+      "data-tour={group.direction === 'owedToYou' ? 'collection-owed' : 'collection-you-owe'}";
     expect(card.split(target)).toHaveLength(2);
     expect(card.split('data-tour="collection-mark-all"')).toHaveLength(2);
     expect(card.match(/data-tour/g)).toHaveLength(2);

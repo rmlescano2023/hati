@@ -1,14 +1,15 @@
-import { Children, isValidElement, type ReactElement } from 'react';
+import { Children, cloneElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { Link, Path, Svg, View } from '@react-pdf/renderer';
 import { InviteBlock, OwedMatrixSection, SoaDocument } from './SoaDocument';
 import { NetBalancesSection } from './SettlementSection';
+import { HowToPaySection } from './HowToPaySection';
 import { breakdownPage } from './layout';
 import { elementsOf, flatten, includes, monoCells, textCells } from './pdfTree.testutil';
 import { styles } from './styles';
 import { encodeQr, qrPath } from '../lib/qr';
 import { QR_GOLDEN } from '../lib/qr.fixtures';
-import type { OwedMatrix } from '../types';
+import type { OwedMatrix, PayMethod, PayTo } from '../types';
 
 /* ------------------------------- fixtures -------------------------------- */
 
@@ -256,5 +257,139 @@ describe('NetBalancesSection (owner feedback round 11)', () => {
   it('keeps the cards a quarter of the row wide, one per member', () => {
     expect(flatten(styles.netCard).width).toBe('25%');
     expect(Children.count(grid(5).props.children as never)).toBe(5);
+  });
+});
+
+describe('How to pay (AC-F1.22 to AC-F1.28a)', () => {
+  const PAYLOAD =
+    '00020101021127580012com.p2pqrpay0111GXCHPHM2XXX0208999644030411091712345675204601653036085802PH5914JUAN DELA CRUZ6006MANILA6304FA33';
+  const wallet: PayMethod = {
+    id: 'pm_1',
+    type: 'ewallet',
+    provider: 'gcash',
+    accountName: 'Ana Reyes',
+    mobile: '09171234567',
+  };
+  const bank: PayMethod = {
+    id: 'pm_2',
+    type: 'bank',
+    bank: 'BPI',
+    accountName: 'Ana Reyes',
+    accountNumber: '123456789012',
+  };
+  const qr: PayMethod = {
+    id: 'pm_3',
+    type: 'qr',
+    label: 'My QR',
+    accountName: 'Juan Dela Cruz',
+    qr: PAYLOAD,
+  };
+  const payTo: PayTo = [
+    { member: 'Ana', methods: [wallet, bank] },
+    { member: 'Dino', methods: [qr] },
+  ];
+
+  const pageOne = (payTo?: PayTo | null) => {
+    const doc = SoaDocument({ members: ['Ana', 'Ben'], records: [], name: null, payTo });
+    const [first, second] = Children.toArray(doc.props.children) as ReactElement<{
+      children: unknown;
+    }>[];
+    return {
+      first: Children.toArray(first.props.children as never) as ReactElement[],
+      second: Children.toArray(second.props.children as never),
+    };
+  };
+  const names = (children: ReactElement[]) =>
+    children.map((c) => (typeof c.type === 'function' ? c.type.name : String(c.type)));
+
+  it('prints nothing for none, and page 1 is as it was (AC-F1.26)', () => {
+    for (const none of [undefined, null, []]) {
+      expect(names(pageOne(none).first)).toEqual([
+        'DocHeader',
+        'SettlementSection',
+        'NetBalancesSection',
+        'Footer',
+      ]);
+    }
+    expect(pageOne(payTo).second).toEqual(pageOne().second);
+  });
+
+  it('follows Net Balances on page 1', () => {
+    expect(names(pageOne(payTo).first)).toEqual([
+      'DocHeader',
+      'SettlementSection',
+      'NetBalancesSection',
+      'HowToPaySection',
+      'Footer',
+    ]);
+  });
+
+  /** The section with its own inner components (not react-pdf's) expanded, so the tree helpers see through them. */
+  const expand = (node: ReactNode): ReactNode => {
+    if (Array.isArray(node)) return node.map(expand);
+    if (!isValidElement(node)) return node;
+    const el = node as ReactElement<{ children?: ReactNode }>;
+    if (typeof el.type === 'function' && ['ReceiverBlock', 'MethodRow'].includes(el.type.name)) {
+      return expand((el.type as (props: unknown) => ReactNode)(el.props));
+    }
+    return cloneElement(el, undefined, ...Children.toArray(expand(el.props.children) as never));
+  };
+  const section = () => expand(HowToPaySection({ payTo })) as ReactElement<{ children: unknown }>;
+  const cells = textCells(section());
+  const texts = cells.map((c) => c.text);
+
+  it('has the heading, the intro and the receivers in order', () => {
+    expect(texts.slice(0, 2)).toEqual([
+      'How to pay',
+      'Pay each person you owe using their details below. The Final Settlement above says who and how much.',
+    ]);
+    expect(texts.indexOf('Ana')).toBeLessThan(texts.indexOf('Dino'));
+  });
+
+  it('tags Preferred only where there are two or more methods (AC-F1.23)', () => {
+    expect(texts.filter((t) => t === 'Preferred')).toHaveLength(1);
+    expect(texts.indexOf('Preferred')).toBeLessThan(texts.indexOf('Dino'));
+  });
+
+  it('prints the numbers in full, grouped, in the mono face (AC-F1.25)', () => {
+    expect(texts).toContain('0917 123 4567');
+    expect(texts).toContain('1234 5678 9012');
+    expect(texts).toContain('BPI');
+    expect(texts).toContain('GCash');
+    expect(texts).toContain('Bank transfer');
+    expect(texts).toContain('QR · My QR');
+    expect(monoCells(cells).map((c) => c.text)).toEqual(['0917 123 4567', '1234 5678 9012']);
+    expect(texts.join(' ')).not.toContain('•');
+  });
+
+  it('draws a QR method as the QR itself, 110pt square (AC-F1.24)', () => {
+    const svgs = elementsOf(section(), Svg);
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0].props.width).toBe(110);
+    expect(svgs[0].props.height).toBe(110);
+    const matrix = encodeQr(PAYLOAD);
+    expect(svgs[0].props.viewBox).toBe(`0 0 ${matrix.length + 8} ${matrix.length + 8}`);
+    expect(elementsOf(svgs[0], Path)[0].props.d).toBe(qrPath(matrix));
+  });
+
+  it('keeps each receiver whole, and the heading with the first receiver (AC-F1.27)', () => {
+    const whole = section();
+    const [lead, ...rest] = Children.toArray(whole.props.children as never) as ReactElement<{
+      wrap?: boolean;
+      children: unknown;
+    }>[];
+    expect(lead.props.wrap).toBe(false);
+    expect(textCells(lead).map((c) => c.text)).toContain('How to pay');
+    expect(textCells(lead).map((c) => c.text)).toContain('Ana');
+    expect(rest).toHaveLength(1);
+    const blocks = elementsOf(whole, View).filter((v) =>
+      includes(v.props.style as never, styles.payBlock),
+    );
+    expect(blocks).toHaveLength(2);
+    for (const block of blocks) expect(block.props.wrap).toBe(false);
+  });
+
+  it('prints no amount', () => {
+    expect(texts.join(' ')).not.toMatch(/₱|\d,\d{3}\.\d{2}/);
   });
 });

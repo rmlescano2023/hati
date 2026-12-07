@@ -157,6 +157,7 @@ export function HistoryDetailPage({
             name={session.name}
             fileNameSuffix={closedOn}
             dueDate={session.dueDate ?? null}
+            payTo={session.payTo ?? null}
             getInviteUrl={livingLink && inviteUrlFor ? () => inviteUrlFor(session.id) : undefined}
           />
           {joined ? (

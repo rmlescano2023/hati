@@ -25,6 +25,9 @@ function sources(dir: string): string[] {
 /** The conditional form, which puts a guide's target on one instance of a repeated element. */
 const CONDITIONAL_TARGET = /data-tour=\{[^{}]*\?\s*'([a-z-]+)'\s*:\s*undefined\s*\}/g;
 
+/** A target chosen between two instances of a repeated element, e.g. the two Collection groups. */
+const BRANCH_TARGETS = /data-tour=\{[^{}]*\?\s*'([a-z-]+)'\s*:\s*'([a-z-]+)'\s*\}/g;
+
 /** Every `data-tour` value present in the UI, including template-literal ones. */
 function declaredTargets(): Set<string> {
   const found = new Set<string>();
@@ -37,6 +40,10 @@ function declaredTargets(): Set<string> {
     }
     // e.g. data-tour={m === tourBlock ? 'sub-items' : undefined}, one instance of a repeated element
     for (const [, value] of text.matchAll(CONDITIONAL_TARGET)) found.add(value);
+    for (const [, a, b] of text.matchAll(BRANCH_TARGETS)) {
+      found.add(a);
+      found.add(b);
+    }
   }
   return found;
 }
@@ -73,6 +80,9 @@ describe('guide targets', () => {
       const text = readFileSync(file, 'utf8');
       count += [...text.matchAll(/data-tour="([a-z-]+)"/g)].filter((m) => m[1] === target).length;
       count += [...text.matchAll(CONDITIONAL_TARGET)].filter((m) => m[1] === target).length;
+      count += [...text.matchAll(BRANCH_TARGETS)].filter(
+        (m) => m[1] === target || m[2] === target,
+      ).length;
       count += [...text.matchAll(/data-tour=\{`([a-z-]+)-\$\{/g)].filter((m) =>
         target.startsWith(`${m[1]}-`),
       ).length;

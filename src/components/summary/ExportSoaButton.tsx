@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '../shared/Button';
 import { finishSoaJobs, useFinishSoa } from '../../hooks/useFinishSoa';
 import { downloadSoa } from '../../pdf/downloadSoa';
-import type { PurchaseRecord } from '../../types';
+import type { PayTo, PurchaseRecord } from '../../types';
 import styles from './ExportSoaButton.module.css';
 
 const NO_QR_NOTE =
@@ -35,6 +35,8 @@ type Props = {
   sessionId?: string;
   /** The session's payment due date, for the SOA header. */
   dueDate?: string | null;
+  /** The receivers' payment details fixed at Finish, for "How to pay"; null or absent for none. */
+  payTo?: PayTo | null;
 };
 
 export function ExportSoaButton({
@@ -47,6 +49,7 @@ export function ExportSoaButton({
   getInviteUrl,
   sessionId,
   dueDate,
+  payTo,
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -73,6 +76,7 @@ export function ExportSoaButton({
         name,
         inviteUrl: inviteUrl ?? undefined,
         dueDate,
+        payTo,
       });
       if (getInviteUrl && inviteUrl === null) {
         setNote(NO_QR_NOTE);

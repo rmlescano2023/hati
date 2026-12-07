@@ -16,7 +16,7 @@ import {
   type CollectionCard as Card,
   type CollectionLine,
 } from '../../lib/collection';
-import type { Claim } from '../../types';
+import type { Claim, PayMethod } from '../../types';
 import { dueDisplay } from '../../lib/dueDate';
 import { formatLocalDate, formatLocalDateTime, sortNames, todayIso } from '../../lib/format';
 import { createId } from '../../lib/id';
@@ -421,6 +421,10 @@ export function CollectionCardBody({
   onChanged,
 }: BodyProps) {
   const { session } = card;
+  // The details fixed at Finish, never looked up again (BR-PD3); none for a session finished before
+  // they existed.
+  const methodsFor = (member: string): PayMethod[] =>
+    session.payTo?.find((e) => e.member === member)?.methods ?? [];
   const joined = isJoined(session);
   const inHistory = place === 'history';
   const hasLine = (card.me.kind === 'member' && card.me.picked) || card.me.kind === 'notInSession';
@@ -455,6 +459,7 @@ export function CollectionCardBody({
               name={session.name}
               fileNameSuffix={(session.closedAt ?? session.createdAt).slice(0, 10)}
               dueDate={session.dueDate ?? null}
+              payTo={session.payTo ?? null}
               getInviteUrl={joined || !inviteUrlFor ? undefined : () => inviteUrlFor(session.id)}
             />
           </>
@@ -494,7 +499,7 @@ export function CollectionCardBody({
           <section
             key={group.direction}
             className={styles.group}
-            data-tour={group.direction === 'owedToYou' ? 'collection-owed' : undefined}
+            data-tour={group.direction === 'owedToYou' ? 'collection-owed' : 'collection-you-owe'}
           >
             <h4 className={styles.groupHeading}>
               <DirectionLabel direction={group.direction} />
@@ -515,6 +520,8 @@ export function CollectionCardBody({
                   session.organizerName ?? null,
                 )}
                 onAnnounce={onAnnounce}
+                title={title}
+                payMethods={methodsFor(line.creditor)}
               />
             ))}
           </section>

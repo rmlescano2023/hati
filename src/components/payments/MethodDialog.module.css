@@ -1,0 +1,67 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.field > label,
+.fieldLabel,
+.legend {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+}
+
+.types {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  min-width: 0;
+  padding: 0;
+}
+
+.legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.option input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.preview {
+  /* The code is shown as Hati will redraw it, so what is checked here is what gets printed. */
+  max-width: 100%;
+}
+
+.note {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.error {
+  font-size: 12px;
+  color: var(--danger-text);
+}
+
+@media (max-width: 640px) {
+  .option {
+    min-height: 38px;
+  }
+}

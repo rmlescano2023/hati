@@ -12,11 +12,12 @@ import {
   getRawOwedMatrix,
 } from '../lib/calculations';
 import { sortNames } from '../lib/format';
+import type { PayTo } from '../types';
 
 export function SummaryPage({
   onClosed,
 }: {
-  onClosed: (closeSaved: Promise<boolean>, dueDate: string | null) => void;
+  onClosed: (closeSaved: Promise<boolean>, dueDate: string | null, payTo: PayTo | null) => void;
 }) {
   const { members, records } = useAppData();
   const [view, setView] = useState<MatrixView>('netted');

@@ -3,7 +3,7 @@ import type { DocumentProps } from '@react-pdf/renderer';
 import { downloadBlob } from '../lib/downloadBlob';
 import { todayIso } from '../lib/format';
 import { soaFileName } from '../lib/soaName';
-import type { PurchaseRecord } from '../types';
+import type { PayTo, PurchaseRecord } from '../types';
 
 type Args = {
   members: string[];
@@ -21,6 +21,8 @@ type Args = {
   inviteUrl?: string;
   /** The session's payment due date, printed under the grand total; null or absent for none. */
   dueDate?: string | null;
+  /** The receivers' payment details, printed under Net Balances; null or absent for none. */
+  payTo?: PayTo | null;
 };
 
 /**
@@ -40,6 +42,7 @@ export async function downloadSoa({
   name,
   inviteUrl,
   dueDate,
+  payTo,
 }: Args): Promise<void> {
   const [{ pdf }, { registerPdfFonts, resetFailedPdfFonts }, { SoaDocument }] = await Promise.all([
     import('@react-pdf/renderer'),
@@ -57,6 +60,7 @@ export async function downloadSoa({
     name,
     inviteUrl,
     dueDate: dueDate ?? null,
+    payTo: payTo ?? null,
   }) as unknown as ReactElement<DocumentProps>;
 
   let blob: Blob;
