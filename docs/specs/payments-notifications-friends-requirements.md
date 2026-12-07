@@ -2,8 +2,9 @@
 
 Status: written 2026-12-07 by the business-analyst. Both questions for the owner were answered the
 same day ([section 14](#14-owner-answers-2026-12-07)) and are worked into every criterion, rule,
-edge case and track below. No questions remain open; the analyst's own decisions are assumptions in
-section 12.
+edge case and track below. The owner later added masking (item 3) and the "Add friend" button
+(item 4, US-F4.8). One question from item 4 is open, in section 14; the analyst's own decisions are
+assumptions in section 12.
 
 > **Overrides of the intake brief and the architect's brief (owner, 2026-12-07):**
 > 1. **A receiver is anyone owed money on at least one Final Settlement line**, not a member with a
@@ -564,6 +565,8 @@ Manage account, Sign out. Friends has its own hand-drawn icon.
 desktop, with no address of its own), titled "Friends", with two sections: **Friends on Hati** and
 **Saved contacts** (US-F3.3), and a Close button. Escape closes it.
 
+Above both sections, always shown, is a primary **"Add friend"** button (US-F4.8, owner answer 4).
+
 **Friends on Hati** holds, in this order, each part shown only when it has something in it except
 where noted:
 1. **Requests:** each incoming request: "{name} wants to be friends", with Accept and Decline (same
@@ -577,7 +580,8 @@ where noted:
 5. **Your add-me link:** always shown (US-F4.3).
 
 **AC-F4.3** Given no friends, no requests and no suggestions, then Friends on Hati says *"No friends
-yet. Share your add-me link below. People you've shared a session with also show up here."*, followed
+yet. Tap Add friend to paste a friend's add-me link or upload their QR, or share your own link
+below. People you've shared a session with also show up here."*, followed
 by the add-me link block.
 
 **AC-F4.4** Given a friend without a profile name, then they show as "No name set", with their
@@ -777,6 +781,123 @@ remove {name}. Try again."* shows under it.
 
 **AC-F4.43** Given a removed friend's details had been used at Finish before the removal, then no
 saved contact is created or changed by the removal.
+
+### US-F4.8 · Adding a friend from a pasted link or a QR picture (owner answer 4, 2026-12-07)
+
+*As a Hati user who was sent someone's add-me link or a picture of their QR, I want to paste it or
+upload it from the Friends page, so that I can send them a friend request without opening the link
+in a browser.*
+
+The dialog reuses Collection's "Join a session" dialog (`JoinSessionDialog.tsx`): same layout, same
+upload path (`readQrImage.ts`, jsQR in the browser), same focus and message behaviour. Anything it
+recognises as an add-me link goes into **the same add-me flow as opening the link** (US-F4.4), with
+the same states, texts and "Send friend request". Nothing is stored and nothing is sent by the
+dialog itself.
+
+Copy:
+- Title **"Add friend"**.
+- Message: *"Paste the add-me link a friend sent you, or upload their QR code."*
+- Field label **"Add-me link"**.
+- Buttons: **Upload QR code**, then Cancel and **Continue** (primary).
+
+How pasted or decoded text is read (BR-FR12):
+1. A link with `friend=` after `?` or `&` (any host, as for invites): its value is the add-me token.
+   Punctuation straight after the link is trimmed, as `inviteTokenFrom` does.
+2. Otherwise, a link with `join=`: a session invite, handed to the join flow (AC-F4.53).
+3. Otherwise, a bare token-shaped value: read as an add-me token, because this is the Add friend
+   dialog (A20).
+4. Anything else: not a Hati link.
+
+**AC-F4.44** Given the Friends page, then a primary "Add friend" button is at the top, above Friends
+on Hati, whatever the lists hold (including the empty state). On phone (≤ 640 px) it spans the
+width; on desktop it is a normal-size button at the start of the row.
+
+**AC-F4.45** Given "Add friend" is tapped and the user has a profile name, then the dialog opens with
+an empty field, no message, and Continue disabled. Each opening starts empty.
+
+**AC-F4.46** Given the field is empty or holds only spaces, then Continue stays disabled and pressing
+Enter does nothing.
+
+**AC-F4.47** Given text that holds no add-me link, no invite link and no token (for example "hello"
+or a website address), when Continue is tapped, then the field is marked invalid and *"That isn't a
+Hati add-me link. Paste the whole link, or upload the QR code."* shows under it. Editing the text
+clears the message.
+
+**AC-F4.48** Given a pasted message that contains an add-me link among other words, or a link with a
+full stop or bracket after it, when Continue is tapped, then the link is found and the add-me flow
+starts.
+
+**AC-F4.49** Given "Upload QR code" and a picture, then while it is read the button is disabled and
+*"Reading the QR…"* shows. The messages for a failed read are the Join dialog's:
+
+| Case | Message |
+|---|---|
+| no QR found in the picture | "Couldn't find a QR code in that image. Try a clearer screenshot, or paste the link instead." |
+| not an image the browser can open | "Couldn't open that image. Try a screenshot saved as PNG or JPEG." |
+| over 20 MB | "That image is too large. Try a screenshot of the QR instead." |
+| the QR reader didn't load | "Couldn't load the QR reader. Check your connection and try again." |
+
+The same picture can be chosen again after a failed read.
+
+**AC-F4.50** Given a picture whose QR is read but holds neither an add-me link nor an invite link
+(for example a payment QR or a website), then *"That QR code isn't a Hati add-me link."* shows and
+the dialog stays open.
+
+**AC-F4.51** Given a valid add-me link pasted (then Continue) or read from a QR (straight away:
+choosing the picture is the confirmation, as in the Join dialog), then the Add friend dialog closes
+and the add-me flow opens over the Friends page with "Checking the add-me link…", then exactly one
+state from US-F4.4:
+- **own**: "This is your add-me link", with **Close** only (the user is already on Friends, so
+  "Open Friends" isn't offered here, A21);
+- **friends**: "You're already friends", with **Close** only, for the same reason;
+- **requested**: "Request already sent", with OK;
+- **asked_you**: "{name} wants to be friends", with Not now and Accept;
+- **open**: "Add {name} as a friend?", with Cancel and Send friend request;
+- **dead_link** (unknown or reset): "This link doesn't work any more", with OK;
+- **failed**: "Couldn't check the add-me link", with Close and Try again.
+
+**AC-F4.52** Given the add-me flow ends (sent, accepted, or closed), then the user is back on the
+Friends page, which reloads its lists, so a sent request shows under Sent requests and a new friend
+under Your friends. The pasted text isn't kept.
+
+**AC-F4.53** Given a session invite link pasted, or read from a QR, then the Add friend dialog and
+the Friends page close and the normal join flow opens on that link ("Checking the invite link…" and
+all its outcomes), exactly as Collection's "Join a session" does with the same link. Nothing is
+said about friends.
+
+**AC-F4.54** Given text holding both a `friend=` link and a `join=` link, then the add-me link is
+used.
+
+**AC-F4.55** Given the user has no profile name, when "Add friend" is tapped, then the dialog shows
+*"Set your name in Profile first, so people can see who's asking to be friends."* with Cancel and
+**Open Profile**, and no field or upload. Open Profile closes Friends and opens Profile. (See
+the open question in section 14 about the same rule for opening a link.)
+
+**AC-F4.56** Given 50 requests already waiting, when "Send friend request" is tapped from this
+dialog's flow, then the AC-F4.12 message shows, as it does for a suggestion.
+
+**AC-F4.57** Given the first-run tour or a guide is running, then the "Add friend" button **isn't
+shown** on the Friends page (A22). It shows again when the tour or guide ends. Practice never sends
+or answers a request (BR-FR11).
+
+**AC-F4.58** Given a phone (≤ 640 px), then the dialog opens with focus on its title, so the
+keyboard doesn't cover "Upload QR code" until the field is tapped, and "Upload QR code" opens the
+phone's own picker (photo library or files; there is no live camera scanning). Given a desktop, the
+field has focus, ready to paste into. Both layouts are the Join dialog's.
+
+**AC-F4.59** Accessibility:
+- the dialog is labelled by its title; Escape and Cancel close it and return focus to "Add friend";
+- the field has the visible label "Add-me link", `aria-describedby` pointing at its message line,
+  and `aria-invalid` only while the "isn't a Hati add-me link" message shows;
+- the message line is always rendered with `role="status"`, so each message, including "Reading the
+  QR…", is announced as it appears;
+- the field turns off autocorrect, autocapitalise and spellcheck, and uses `inputMode="url"`;
+- the suggestions' own "Add friend" buttons get `aria-label` "Add {name} as a friend", so a screen
+  reader can tell them from the top button;
+- the top button, Upload QR code and Continue are at least 44 px tall on phone.
+
+**AC-F4.60** Given any of the above, then no new `data-tour` target is added and no tour or guide
+step changes.
 
 ---
 
@@ -982,6 +1103,12 @@ targets.
   join decides, one account per member.
 - **BR-FR11 · Practice never befriends.** Nothing in the tour, a guide or a preview creates, answers
   or removes a friendship.
+- **BR-FR12 · Reading a pasted or uploaded link in Add friend (owner answer 4).** In this order: a
+  `friend=` value after `?` or `&` (any host, trailing punctuation trimmed) is an add-me token; else
+  a `join=` value is a session invite and goes to the join flow; else a bare token-shaped value is an
+  add-me token; else it isn't a Hati link. The dialog never stores anything and never calls the
+  server itself; the add-me flow and the join flow do their own checks. Sending a request from it
+  needs a profile name (AC-F4.55).
 
 ---
 
@@ -1025,6 +1152,16 @@ targets.
 | Practice, tour or What's new preview | Never creates notifications, never saves methods or contacts, never sends friend requests (AC-X4, BR-FR11). The bell is inert (BR-NT10). |
 | Offline at Finish | Finish behaves as today; "Save for next time" runs only once the finishing save has succeeded; if the page is closed first, nothing is saved for next time. |
 | Two devices | Read state and friend answers sync at the next check (AC-F2.13, AC-F2.21). |
+| Add friend: empty or blank paste | Continue disabled; Enter does nothing (AC-F4.46). |
+| Add friend: text that isn't a link | "That isn't a Hati add-me link…" (AC-F4.47). |
+| Add friend: a QR that can't be read, or a bad or huge picture | The Join dialog's messages (AC-F4.49). |
+| Add friend: a QR that isn't a Hati link (payment QR, website) | "That QR code isn't a Hati add-me link." (AC-F4.50). |
+| Add friend: your own add-me link | own state, Close only (AC-F4.51). |
+| Add friend: a dead or reset add-me link, or a bare invite token | dead_link state (AC-F4.51, A20). |
+| Add friend: already friends, or a request already pending either way | friends, requested or asked_you state (AC-F4.51). |
+| Add friend: a session invite link | Handed to the join flow; Friends closes (AC-F4.53). |
+| Add friend: no profile name | "Set your name in Profile first…" with Open Profile (AC-F4.55). |
+| Add friend during the tour or a guide | The button isn't shown (AC-F4.57). |
 
 ---
 
@@ -1051,6 +1188,9 @@ What's new v4; the two new guide steps and their scene data.
 - A practice bell with practice notifications.
 - Amounts in the SOA's "How to pay" (the Final Settlement already says who pays whom how much).
 - Payment links or deep links into bank or e-wallet apps.
+- Live camera scanning in Add friend: it uploads a picture, as Join a session does.
+- The reverse hand-off: an add-me link pasted into Collection's "Join a session" still gets "That
+  isn't a Hati invite link". A possible follow-up, not asked for.
 - stg and prod.
 
 ---
@@ -1091,6 +1231,20 @@ What's new v4; the two new guide steps and their scene data.
   residual risk the architect accepted for a wrong match.
 - **A18** Removal deletes "Session sent to you" notifications between the two, read or unread, but
   leaves past friend-request and accepted notifications as history.
+- **A19** Add friend copies the Join dialog's wording where it fits: "Upload QR code", "Continue",
+  "Reading the QR…" and the picture messages are word for word; the "isn't a Hati … link" messages
+  swap "invite" for "add-me".
+- **A20** A bare token pasted into Add friend is read as an add-me token. Add-me and invite tokens
+  look the same, so a bare invite token ends on "This link doesn't work any more"; full invite links
+  are recognised (AC-F4.53).
+- **A21** Reached from Add friend, the own and friends states offer Close only, since the user is
+  already on Friends.
+- **A22** During the tour or a guide the Add friend button is hidden rather than inert, like "?"
+  during the tour (BR-TG27): a button that does nothing reads as broken.
+- **A23** A pasted or scanned invite link closes Friends and goes straight to the join flow, with no
+  "this is a session link" step: the join flow's own first screen already says what it is.
+- **A24** When the add-me flow ends, the user lands back on Friends with fresh lists, not back in the
+  Add friend dialog.
 
 ---
 
@@ -1101,9 +1255,10 @@ What's new v4; the two new guide steps and their scene data.
 | **Foundation** (`feature-0-14-schema`) | The schema and shared types the rules need: `users.pay_methods`, `users.friend_token`, `expense_sessions.pay_to`, `contacts`, `friendships`, `notifications`; types `PayMethod`, `PayTo`, `Contact`, `Friend`, `NotificationItem`, `Session.payTo?`. No behaviour; no AC is checked here. |
 | **A** (`feature-payment-details`) | F1 and F3: US-F1.1 to US-F1.5 (AC-F1.1 to AC-F1.38 with AC-F1.1a, AC-F1.28a, AC-F1.31a and AC-F1.36a; the friend source stubbed until C), the receiver rule from settlement lines in the browser **and in the server's `pay_to` filter** (BR-PD1, owner answer 1), US-F3.1 to US-F3.3 (AC-F3.1 to AC-F3.18; the Saved contacts section is built here and mounted by C), BR-PD*, BR-MT* (own and contact sources), BR-SD*, the v18 encoder, and the `collection-you-owe` target. |
 | **B** (`feature-notifications`) | F2: US-F2.1 to US-F2.5 (AC-F2.1 to AC-F2.24), BR-NT*, the claim, confirm, decline and member-joined notifications, the bell and its `notifications-bell` target. The friend-request and session-sent rows render once C adds them. |
-| **C** (`feature-friends`) | F4: US-F4.1 to US-F4.7 (AC-F4.1 to AC-F4.43), including remove friend and its deletion of "Session sent to you" notifications (US-F4.7, BR-FR9, owner answer 2), BR-FR*, the friend source in matching (AC-F1.5, AC-F1.7, AC-F1.9, AC-F1.16), friend-request, accepted and session-sent notifications (AC-F2.16 to AC-F2.22), mounting Saved contacts, What's new v4 (AC-X1) and the guide (AC-X2 to AC-X5). C merges A and B before it finishes. |
+| **C** (`feature-friends`) | F4: US-F4.1 to US-F4.8 (AC-F4.1 to AC-F4.60), including remove friend and its deletion of "Session sent to you" notifications (US-F4.7, BR-FR9, owner answer 2) and the Add friend paste-or-upload dialog (US-F4.8, BR-FR12, owner answer 4), BR-FR*, the friend source in matching (AC-F1.5, AC-F1.7, AC-F1.9, AC-F1.16), friend-request, accepted and session-sent notifications (AC-F2.16 to AC-F2.22), mounting Saved contacts, What's new v4 (AC-X1) and the guide (AC-X2 to AC-X5). C merges A and B before it finishes. |
 
-Neither owner answer needs a schema change, so Foundation is unchanged: the receiver rule is code in
+No owner answer needs a schema change (Add friend is browser-only and reuses the existing
+`preview` and `request` actions), so Foundation is unchanged: the receiver rule is code in
 Track A, and remove friend deletes the `friendships` row and the matching `notifications` rows that
 Foundation already creates.
 
@@ -1135,13 +1290,20 @@ Foundation already creates.
   answers success (AC-F4.41); an id with no relation to the caller is a 404; a pending or declined
   row is a 409 `not_friends`. Deleting the row is what lets suggestions (BR-FR3) and the add-me link
   treat the pair as new.
+- **N7 · Add friend (owner answer 4).** No API change: the dialog only parses text and pictures and
+  hands a token to the existing add-me flow (`AddMeFlow`) or a raw invite to the existing join flow,
+  as `JoinSessionDialog` hands one to `JoinFlow`. A `friendTokenFrom(text)` beside `inviteTokenFrom`
+  (same trimming, `friend=` instead of `join=`) and a message set beside `JOIN_INPUT_MESSAGES` cover
+  it. The join flow's own refusal of a bare token stays unchanged. No `data-tour` target is added
+  (AC-F4.60).
 
 ---
 
 ## 14. Owner answers (2026-12-07)
 
-Both questions the analyst raised were answered by the owner on 2026-12-07, and the owner added a
-third decision the same day (masking, item 3). No questions remain open.
+Both questions the analyst raised were answered by the owner on 2026-12-07, and the owner added
+two decisions the same day: masking (item 3) and the Add friend button (item 4). One question from
+item 4 is open, at the end of this section.
 
 1. **Who is a receiver.** *Asked:* should "How to pay" list everyone owed on a Final Settlement line,
    rather than only people with a positive net balance? Hati's settlement cancels mutual debts but
@@ -1205,3 +1367,29 @@ third decision the same day (masking, item 3). No questions remain open.
    *Worked in:* AC-F3.8, AC-F3.13, the Friends page layout (US-F4.1). Specs: Track A
    (`payment-details.md`: the mask helpers, Profile, the contact editor and Saved contacts) and
    Track C (`friends.md`: Friends on Hati).
+
+4. **Addition: "Add friend" by pasting a link or uploading a QR (owner, 2026-12-07, after trying
+   the build).** Track C.
+   - *Placement:* a primary "Add friend" button at the top of the Friends page, above Friends on
+     Hati, always shown. It opens a dialog with "Paste link" and "Upload QR".
+   - *Pattern:* Collection's "Join a session" dialog (`JoinSessionDialog.tsx`, `readQrImage.ts`). A
+     valid add-me link or token goes into the same add-me flow as opening the link (US-F4.4), with
+     the same states and "Send friend request".
+   - *Wrong link:* a session invite link, pasted or uploaded, is recognised and handed to the normal
+     join flow.
+
+   *Worked in:* US-F4.8 (AC-F4.44 to AC-F4.60), the Friends page layout and AC-F4.3 (US-F4.1),
+   BR-FR12, section 10, section 11, section 12 (A19 to A24), section 13 (Track C), N7. No onboarding
+   change: no new `data-tour` target and no guide step; the button is hidden while the tour or a
+   guide runs.
+
+### Open question from item 4
+
+1. **Should an account with no profile name be able to send a friend request at all?** Add friend
+   asks for a name first (AC-F4.55), and sharing your own add-me link already needs one (the server's
+   `no_name`). But opening someone's add-me link (US-F4.4) still lets an unnamed account send a
+   request, and the person asked then sees "A Hati user wants to be friends on Hati", with no way to
+   tell who it is. **Recommended: require a name for every request**, from a link, the Add friend
+   dialog or a suggestion: the add-me flow shows the same "Set your name in Profile first" step, and
+   the server refuses with `no_name`. It is a few lines in Track C. If the owner says no, AC-F4.55
+   is relaxed to match, so both ways in behave alike.
