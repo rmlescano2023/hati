@@ -80,21 +80,28 @@ describe('format and version words (ISO 18004 Tables C.1 and D.1)', () => {
     expect(got).toEqual(words);
   });
 
-  it('gives versions 7 to 10 their version words', () => {
-    expect([7, 8, 9, 10].map(versionWord)).toEqual([0x07c94, 0x085bc, 0x09a99, 0x0a4d3]);
+  it('gives versions 7 to 18 their version words', () => {
+    expect([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(versionWord)).toEqual([
+      0x07c94, 0x085bc, 0x09a99, 0x0a4d3, 0x0bbf6, 0x0c762, 0x0d847, 0x0e60d, 0x0f928, 0x10b78,
+      0x1145d, 0x12a17,
+    ]);
   });
 });
 
 describe('capacity', () => {
-  it('is the byte-mode capacity at level M for versions 1 to 10', () => {
-    expect(QR_BYTE_CAPACITY).toEqual([14, 26, 42, 62, 84, 106, 122, 152, 180, 213]);
+  it('is the byte-mode capacity at level M for versions 1 to 18', () => {
+    expect(QR_BYTE_CAPACITY).toEqual([
+      14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560,
+    ]);
   });
 
-  it('moves up a version one byte past each capacity, and stops at 213', () => {
+  it('moves up a version one byte past each capacity, and stops at 560', () => {
     expect(encodeQr('a'.repeat(84))).toHaveLength(37);
     expect(encodeQr('a'.repeat(85))).toHaveLength(41);
     expect(encodeQr('a'.repeat(213))).toHaveLength(57);
-    expect(() => encodeQr('a'.repeat(214))).toThrow(RangeError);
+    expect(encodeQr('a'.repeat(214))).toHaveLength(61);
+    expect(encodeQr('a'.repeat(560))).toHaveLength(89);
+    expect(() => encodeQr('a'.repeat(561))).toThrow(RangeError);
   });
 
   it('counts a multi-byte character as its UTF-8 bytes', () => {
@@ -137,6 +144,14 @@ describe('structure', () => {
     8: [6, 24, 42],
     9: [6, 26, 46],
     10: [6, 28, 50],
+    11: [6, 30, 54],
+    12: [6, 32, 58],
+    13: [6, 34, 62],
+    14: [6, 26, 46, 66],
+    15: [6, 26, 48, 70],
+    16: [6, 26, 50, 74],
+    17: [6, 30, 54, 78],
+    18: [6, 30, 56, 82],
   };
 
   const bitsAt = (m: boolean[][], cells: [number, number][]) =>
@@ -204,8 +219,8 @@ describe('structure', () => {
     }
   };
 
-  it('holds for every length from 1 to 213 bytes', () => {
-    for (let n = 1; n <= 213; n++) check('a'.repeat(n));
+  it('holds for every length from 1 to 560 bytes', () => {
+    for (let n = 1; n <= 560; n++) check('a'.repeat(n));
   });
 
   it('holds for every golden text', () => {
@@ -218,6 +233,17 @@ describe('golden matrices from the reference encoder (segno 1.6.6)', () => {
     const m = encodeQr(g.text, g.auto ? undefined : g.mask);
     expect(m).toHaveLength(17 + 4 * g.version);
     expect(rowsOf(m)).toEqual(g.rows);
+  });
+});
+
+describe('a QR Ph payload', () => {
+  const payload =
+    '00020101021127580012com.p2pqrpay0111GXCHPHM2XXX0208999644030411091712345675204601653036085802PH5914JUAN DELA CRUZ6006MANILA6304FA33';
+
+  it('is redrawn as the reference encoder draws it', () => {
+    const golden = QR_GOLDEN.find((g) => g.text === payload);
+    expect(golden).toBeDefined();
+    expect(rowsOf(encodeQr(payload))).toEqual(golden!.rows);
   });
 });
 
