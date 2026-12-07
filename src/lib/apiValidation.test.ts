@@ -11,6 +11,7 @@ import {
   parseContactIdQuery,
   parseContactsInput,
   parsePayMethodsUpdate,
+  parseFriendsInput,
   parseInviteInput,
   parseCheckFlag,
   parseJoinedFlag,
@@ -278,6 +279,65 @@ describe('parseInviteInput', () => {
     expect(parseInviteInput(null)).toBeNull();
     expect(parseInviteInput('text')).toBeNull();
     expect(parseInviteInput([token])).toBeNull();
+  });
+});
+
+describe('parseInviteInput send form', () => {
+  it('reads a session, a friendship and a member', () => {
+    expect(
+      parseInviteInput({ sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' }),
+    ).toEqual({ kind: 'send', sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' });
+  });
+
+  it('refuses a missing or odd part, and a mix with the other forms', () => {
+    const ok = { sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' };
+    expect(parseInviteInput({ ...ok, member: undefined })).toBeNull();
+    expect(parseInviteInput({ ...ok, sessionId: undefined })).toBeNull();
+    expect(parseInviteInput({ ...ok, friendId: 'abc123' })).toBeNull();
+    expect(parseInviteInput({ ...ok, friendId: 'fr_a b' })).toBeNull();
+    expect(parseInviteInput({ ...ok, token: 'abcdefghijklmnopqrstuv' })).toBeNull();
+    expect(parseInviteInput({ ...ok, reset: true })).toBeNull();
+    expect(parseInviteInput({ ...ok, member: '' })).toBeNull();
+  });
+});
+
+describe('parseFriendsInput', () => {
+  const token = 'abcdefghijklmnopqrstuv';
+
+  it('reads each shape', () => {
+    expect(parseFriendsInput({ action: 'request', ref: 'eyJzIjoiMSJ9' })).toEqual({
+      action: 'request',
+      ref: 'eyJzIjoiMSJ9',
+    });
+    expect(parseFriendsInput({ action: 'request', token })).toEqual({ action: 'request', token });
+    for (const action of ['accept', 'decline', 'remove'] as const) {
+      expect(parseFriendsInput({ action, id: 'fr_abc123' })).toEqual({ action, id: 'fr_abc123' });
+    }
+    expect(parseFriendsInput({ action: 'link' })).toEqual({ action: 'link', reset: false });
+    expect(parseFriendsInput({ action: 'link', reset: true })).toEqual({
+      action: 'link',
+      reset: true,
+    });
+    expect(parseFriendsInput({ action: 'preview', token })).toEqual({ action: 'preview', token });
+  });
+
+  it('refuses extra keys, both a ref and a token, and a bad id, ref or token', () => {
+    expect(parseFriendsInput({ action: 'request', ref: 'abc', token })).toBeNull();
+    expect(parseFriendsInput({ action: 'request' })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', ref: 'a b' })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', ref: 'a'.repeat(513) })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', token: 'short' })).toBeNull();
+    expect(parseFriendsInput({ action: 'accept', id: 'fr_abc', extra: 1 })).toBeNull();
+    expect(parseFriendsInput({ action: 'accept', id: 'abc' })).toBeNull();
+    expect(parseFriendsInput({ action: 'remove', id: 'fr_' })).toBeNull();
+    expect(parseFriendsInput({ action: 'link', reset: 'yes' })).toBeNull();
+    expect(parseFriendsInput({ action: 'link', other: 1 })).toBeNull();
+    expect(parseFriendsInput({ action: 'preview', token: 'short' })).toBeNull();
+    expect(parseFriendsInput({ action: 'preview', token, id: 'fr_a' })).toBeNull();
+    expect(parseFriendsInput({ action: 'nope' })).toBeNull();
+    expect(parseFriendsInput({})).toBeNull();
+    expect(parseFriendsInput(null)).toBeNull();
+    expect(parseFriendsInput([token])).toBeNull();
   });
 });
 

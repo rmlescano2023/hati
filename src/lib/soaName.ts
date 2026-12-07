@@ -98,6 +98,11 @@ export function qrFileName(name: string | null, date: string): string {
   return `Hati-QR-${fileSafeName(name) || date}.png`;
 }
 
+/** A saved add-me QR's file name: `Hati-add-me-<name>.png`, or `Hati-add-me-link.png` with no usable name. */
+export function addMeQrFileName(name: string | null): string {
+  return `Hati-add-me-${fileSafeName(name) || 'link'}.png`;
+}
+
 /** A saved payment QR's file name: `Hati-pay-<member>-<label>.png`. */
 export function payQrFileName(member: string, label: string): string {
   return `Hati-pay-${fileSafeName(`${member} ${label}`)}.png`;

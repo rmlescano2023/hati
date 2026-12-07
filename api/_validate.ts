@@ -213,20 +213,31 @@ export function parseJoinedFlag(raw: unknown): boolean {
   return raw === '1';
 }
 
+const FRIENDSHIP_ID = /^fr_[A-Za-z0-9]{1,64}$/;
+
 export type InviteInput =
   | { kind: 'link'; sessionId: string; reset: boolean }
   | { kind: 'preview'; token: string }
-  | { kind: 'join'; token: string; member: string };
+  | { kind: 'join'; token: string; member: string }
+  | { kind: 'send'; sessionId: string; friendId: string; member: string };
 
 /**
  * An invite request. The body is the whole action, so each of the three forms is exact and
  * anything that mixes them is a 400 rather than a guess: a request that names a session and
  * carries a token could otherwise be read as either, and "get the link" is organizer-only while
- * "preview" is open to any signed-in account.
+ * "preview" is open to any signed-in account. A fourth form, send, names a session, a friend's
+ * friendship id and a member, and is organizer-only like the link.
  */
 export function parseInviteInput(raw: unknown): InviteInput | null {
   if (!isPlainObject(raw)) return null;
-  const { sessionId, reset, token, member } = raw;
+  const { sessionId, reset, token, member, friendId } = raw;
+
+  if (friendId !== undefined) {
+    if (reset !== undefined || token !== undefined) return null;
+    if (!isShortText(sessionId) || !isShortText(member)) return null;
+    if (typeof friendId !== 'string' || !FRIENDSHIP_ID.test(friendId)) return null;
+    return { kind: 'send', sessionId, friendId, member };
+  }
 
   if (sessionId !== undefined) {
     if (!isShortText(sessionId) || token !== undefined || member !== undefined) return null;
@@ -237,6 +248,52 @@ export function parseInviteInput(raw: unknown): InviteInput | null {
   if (reset !== undefined || !isInviteToken(token)) return null;
   if (member === undefined) return { kind: 'preview', token };
   return isShortText(member) ? { kind: 'join', token, member } : null;
+}
+
+export type FriendsInput =
+  | { action: 'request'; ref: string }
+  | { action: 'request'; token: string }
+  | { action: 'accept' | 'decline' | 'remove'; id: string }
+  | { action: 'link'; reset: boolean }
+  | { action: 'preview'; token: string };
+
+/** A suggestion's opaque ref: base64url text, long enough for a session id and a member name. */
+const FRIEND_REF = /^[A-Za-z0-9_-]{1,512}$/;
+
+/**
+ * A friends request. Each shape is exact: no other keys, and a request naming both a ref and a
+ * token is a 400 rather than a guess, since a ref is checked against the caller's sessions and a
+ * token against an owner's link.
+ */
+export function parseFriendsInput(raw: unknown): FriendsInput | null {
+  if (!isPlainObject(raw)) return null;
+  const keys = Object.keys(raw);
+  const only = (...allowed: string[]) => keys.every((k) => allowed.includes(k));
+  const { action } = raw;
+
+  if (action === 'request') {
+    if (!only('action', 'ref', 'token') || keys.length !== 2) return null;
+    const { ref, token } = raw;
+    if (ref !== undefined)
+      return typeof ref === 'string' && FRIEND_REF.test(ref) ? { action, ref } : null;
+    return isInviteToken(token) ? { action, token } : null;
+  }
+  if (action === 'accept' || action === 'decline' || action === 'remove') {
+    if (!only('action', 'id') || keys.length !== 2) return null;
+    const { id } = raw;
+    return typeof id === 'string' && FRIENDSHIP_ID.test(id) ? { action, id } : null;
+  }
+  if (action === 'link') {
+    if (!only('action', 'reset')) return null;
+    const { reset } = raw;
+    if (reset !== undefined && typeof reset !== 'boolean') return null;
+    return { action, reset: reset === true };
+  }
+  if (action === 'preview') {
+    if (!only('action', 'token') || keys.length !== 2) return null;
+    return isInviteToken(raw.token) ? { action, token: raw.token } : null;
+  }
+  return null;
 }
 
 /**
