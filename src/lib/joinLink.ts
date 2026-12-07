@@ -31,7 +31,16 @@ export function readJoinParam(search: string): string | null {
 export function inviteTokenFrom(text: string): string | null {
   const trimmed = text.trim();
   if (isInviteToken(trimmed)) return trimmed;
-  const found = /[?&]join=([^&#\s]*)/.exec(trimmed);
+  return tokenAfterParam(trimmed, 'join');
+}
+
+/**
+ * The token in the first `{param}=` that follows `?` or `&`, anywhere in the text and on any host,
+ * with punctuation straight after the link trimmed; null when there is none or it isn't
+ * token-shaped. Shared by the invite and the add-me readers.
+ */
+export function tokenAfterParam(text: string, param: 'join' | 'friend'): string | null {
+  const found = new RegExp(`[?&]${param}=([^&#\\s]*)`).exec(text);
   if (found === null) return null;
   let value: string;
   try {

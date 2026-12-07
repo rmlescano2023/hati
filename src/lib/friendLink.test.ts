@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FRIEND_STASH_KEY,
+  addFriendInputFrom,
   FRIEND_STASH_MS,
   clearFriend,
   friendUrl,
@@ -91,5 +92,49 @@ describe('the stash', () => {
 describe('friendUrl', () => {
   it('puts the token in the friend parameter', () => {
     expect(friendUrl('https://hati.app', 'abc')).toBe('https://hati.app/?friend=abc');
+  });
+});
+
+describe('addFriendInputFrom (BR-FR12)', () => {
+  const T = 'abcdefghijklmnopqrstuv';
+  const U = 'ABCDEFGHIJKLMNOPQRSTUV';
+
+  it('reads an add-me link from any host, inside a sentence, and after other parameters', () => {
+    const friend = { kind: 'friend', token: T };
+    expect(addFriendInputFrom(`https://hati.app/?friend=${T}`)).toEqual(friend);
+    expect(addFriendInputFrom(`https://other.example/x?a=1&friend=${T}`)).toEqual(friend);
+    expect(addFriendInputFrom(`Add me: https://hati.app/?friend=${T} thanks`)).toEqual(friend);
+    for (const after of ['.', ')', '”', '!']) {
+      expect(addFriendInputFrom(`see https://hati.app/?friend=${T}${after}`)).toEqual(friend);
+    }
+  });
+
+  it('reads an invite link as an invite', () => {
+    expect(addFriendInputFrom(`https://hati.app/?join=${T}`)).toEqual({ kind: 'invite', token: T });
+  });
+
+  it('prefers the add-me link when both are in one text', () => {
+    expect(addFriendInputFrom(`https://x/?join=${U} and https://x/?friend=${T}`)).toEqual({
+      kind: 'friend',
+      token: T,
+    });
+  });
+
+  it('reads a bare token as an add-me token', () => {
+    expect(addFriendInputFrom(`  ${T} `)).toEqual({ kind: 'friend', token: T });
+  });
+
+  it('refuses anything else', () => {
+    for (const text of [
+      'hello',
+      'https://example.com',
+      `https://x/?befriend=${T}`,
+      `https://x/#friend=${T}`,
+      'https://x/?friend=%E0%A4%A',
+      'https://x/?friend=short',
+      '',
+    ]) {
+      expect(addFriendInputFrom(text), text).toBeNull();
+    }
   });
 });

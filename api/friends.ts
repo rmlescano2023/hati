@@ -240,6 +240,16 @@ async function atCap(client: Client, me: string): Promise<boolean> {
   return (rows[0]?.n ?? 0) >= PENDING_OUT_MAX;
 }
 
+/** Whether the caller has a profile name; a request is never sent without one (BR-FR13). */
+async function named(db: Pick<typeof pool, 'sql'>, me: string): Promise<boolean> {
+  const { rows } = await db.sql<{ display_name: string | null }>`
+    select display_name from users where id = ${me}`;
+  const name = rows[0]?.display_name;
+  return typeof name === 'string' && name.trim() !== '';
+}
+
+const NO_NAME = { error: 'Set your name in Profile first.', code: 'no_name' } as const;
+
 const TOO_MANY = {
   error: `You have ${PENDING_OUT_MAX} friend requests waiting for an answer. Wait for some to be accepted before sending more.`,
   code: 'too_many_requests',
@@ -287,6 +297,7 @@ async function request(me: string, by: { token: string } | { ref: string }): Pro
       const row = await pairRow(client, me, target);
 
       if (!row) {
+        if (!(await named(client, me))) return answer(409, NO_NAME);
         if (await atCap(client, me)) return answer(409, TOO_MANY);
         const { rows } = await client.sql<{ id: string }>`
           insert into friendships (id, requester_id, addressee_id)
@@ -330,6 +341,7 @@ async function request(me: string, by: { token: string } | { ref: string }): Pro
               code: 'not_found',
             });
       }
+      if (!(await named(client, me))) return answer(409, NO_NAME);
       if (await atCap(client, me)) return answer(409, TOO_MANY);
       await client.sql`
         update friendships set requester_id = ${me}, addressee_id = ${target}, status = 'pending',
@@ -382,12 +394,7 @@ async function decide(me: string, id: string, action: 'accept' | 'decline'): Pro
 
 async function link(me: string, reset: boolean): Promise<Answer> {
   await ensureUser(me);
-  const { rows: names } = await pool.sql<{ display_name: string | null }>`
-    select display_name from users where id = ${me}`;
-  const name = names[0]?.display_name;
-  if (name === null || name === undefined || name.trim() === '') {
-    return answer(409, { error: 'Set your name in Profile first.', code: 'no_name' });
-  }
+  if (!(await named(pool, me))) return answer(409, NO_NAME);
   const fresh = randomBytes(16).toString('base64url');
   // One statement, scoped to the caller. Reset replaces the token and nothing else: it removes no
   // friendship and withdraws no request (BR-FR5).

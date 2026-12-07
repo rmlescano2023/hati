@@ -330,6 +330,64 @@ describe('POST request', () => {
   });
 });
 
+describe('a name for every request (BR-FR13)', () => {
+  it.each([null, '   '])(
+    'refuses a new request from an account named %j, before the cap',
+    async (name) => {
+      db.displayName = name;
+      db.pendingOut = 50;
+      const res = await post({ action: 'request', token: TOKEN });
+      expect(res.statusCode).toBe(409);
+      expect(res.body).toMatchObject({ code: 'no_name' });
+      expect(sent('insert into friendships')).toHaveLength(0);
+      expect(notes()).toHaveLength(0);
+      expect(sent('select count(*)')).toHaveLength(0);
+    },
+  );
+
+  it('refuses a suggestion request the same way', async () => {
+    db.displayName = null;
+    const res = await post({ action: 'request', ref: ref({ s: 's1', m: 'Ben' }) });
+    expect(res.body).toMatchObject({ code: 'no_name' });
+  });
+
+  it('refuses reopening a declined row, with no update', async () => {
+    db.displayName = null;
+    db.pair = { id: 'fr_1', requester_id: 'user_ben', addressee_id: 'user_me', status: 'declined' };
+    const res = await post({ action: 'request', token: TOKEN });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: 'no_name' });
+    expect(sent('update friendships')).toHaveLength(0);
+  });
+
+  it('still accepts a request waiting from the other person, and repeats its own', async () => {
+    db.displayName = null;
+    db.pair = { id: 'fr_1', requester_id: 'user_ben', addressee_id: 'user_me', status: 'pending' };
+    expect((await post({ action: 'request', token: TOKEN })).body).toEqual({
+      id: 'fr_1',
+      status: 'accepted',
+    });
+    db.pair = { id: 'fr_1', requester_id: 'user_me', addressee_id: 'user_ben', status: 'pending' };
+    expect((await post({ action: 'request', token: TOKEN })).statusCode).toBe(200);
+  });
+
+  it('never checks on accept and decline, and link still refuses', async () => {
+    db.displayName = null;
+    db.byId = {
+      id: 'fr_1',
+      requester_id: 'user_ben',
+      addressee_id: 'user_me',
+      status: 'pending',
+    };
+    expect((await post({ action: 'accept', id: 'fr_1' })).statusCode).toBe(200);
+    db.byId = { ...db.byId, status: 'pending' };
+    expect((await post({ action: 'decline', id: 'fr_1' })).statusCode).toBe(200);
+    const link = await post({ action: 'link' });
+    expect(link.statusCode).toBe(409);
+    expect(link.body).toMatchObject({ code: 'no_name' });
+  });
+});
+
 describe('POST accept and decline', () => {
   const row = (over: Record<string, unknown> = {}) => ({
     id: 'fr_1',

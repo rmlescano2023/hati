@@ -11,6 +11,7 @@ import {
   peekJoin,
   readJoinParam,
   stashJoin,
+  tokenAfterParam,
   withoutJoinParam,
   type JoinStorage,
 } from './joinLink';
@@ -231,5 +232,16 @@ describe('inviteTokenFrom', () => {
   it('refuses a bare token with a full stop and join= with no ? or & (A7 as written)', () => {
     expect(inviteTokenFrom(`${T}.`)).toBeNull();
     expect(inviteTokenFrom(`join=${T}`)).toBeNull();
+  });
+});
+
+describe('tokenAfterParam', () => {
+  const T = 'abcdefghijklmnopqrstuv';
+
+  it('reads the named parameter only', () => {
+    expect(tokenAfterParam(`https://x/?join=${T}`, 'join')).toBe(T);
+    expect(tokenAfterParam(`https://x/?friend=${T}`, 'friend')).toBe(T);
+    expect(tokenAfterParam(`https://x/?friend=${T}`, 'join')).toBeNull();
+    expect(tokenAfterParam(`https://x/?join=${T}`, 'friend')).toBeNull();
   });
 });

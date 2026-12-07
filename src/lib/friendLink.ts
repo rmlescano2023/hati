@@ -3,7 +3,8 @@
  * and building the link a person shares. It mirrors `joinLink.ts` and, like it, is browser only.
  */
 
-import { JOIN_RAW_MAX, type JoinStorage } from './joinLink';
+import { isInviteToken } from './joinedSessions';
+import { JOIN_RAW_MAX, tokenAfterParam, type JoinStorage } from './joinLink';
 
 export const FRIEND_STASH_KEY = 'hati:friend';
 /** As long as an invite link's, for the same reason: long enough to sign up, not to be replayed days later. */
@@ -58,6 +59,23 @@ export function clearFriend(storage: JoinStorage | null, raw: string): void {
   } catch {
     // Nothing to clear if the storage can't be reached or the stash can't be read.
   }
+}
+
+export type AddFriendInput = { kind: 'friend'; token: string } | { kind: 'invite'; token: string };
+
+/**
+ * What the Add friend dialog does with a pasted text or a QR's text (BR-FR12), or null. The order
+ * matters: an add-me link wins over an invite link in the same text, and a bare token is read as
+ * an add-me token.
+ */
+export function addFriendInputFrom(text: string): AddFriendInput | null {
+  const trimmed = text.trim();
+  const friend = tokenAfterParam(trimmed, 'friend');
+  if (friend !== null) return { kind: 'friend', token: friend };
+  const invite = tokenAfterParam(trimmed, 'join');
+  if (invite !== null) return { kind: 'invite', token: invite };
+  if (isInviteToken(trimmed)) return { kind: 'friend', token: trimmed };
+  return null;
 }
 
 /** The link a person shares, on whichever address the app is open at. */
