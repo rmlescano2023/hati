@@ -450,7 +450,8 @@ It uses `useFriends()`, which loads on mount.
 
 **Parts, in order** (each shown only with something in it, except the add-me block):
 1. **Requests** (`h4`). Each row:
-   - "{name} wants to be friends" (a null name is "A Hati user");
+   - "{name} wants to be friends" ("A Hati user" only for a sender who has since removed their
+     name: every request is sent with one, section 14, owner answer 5);
    - `RequestActions`.
 2. **Your friends.** Each `li` holds:
    - the name, or "No name set" (AC-F4.4);
@@ -837,3 +838,371 @@ None for this track. Its assumptions are S5, S11, S17, S19 to S23 and S25 in the
 S25: a friend's details stay collapsed behind "Show payment details" (AC-F4.2, unchanged), and once
 expanded their numbers are masked behind the per-friend Show (owner answer 3). Two taps to a full
 number; the requirements ask for both and neither replaces the other.
+
+## 14. Addendum (2026-12-07): Add friend by paste or upload, and a name for every request
+
+Tech-lead, 2026-12-07, specified against `feature-friends` at 9a6db31 (Track C built in `cb4538a`,
+What's new copy in `fb0c20d`).
+
+Requirements:
+- US-F4.8 (AC-F4.44 to AC-F4.60), BR-FR12, A19 to A24 and N7 (owner answer 4);
+- owner answer 5: a profile name for every friend request (AC-F4.61 to AC-F4.66, BR-FR13).
+
+### 14.1 Summary
+
+- **Add friend.** A primary "Add friend" button at the top of the Friends page opens a paste-or-upload
+  dialog built from the same component as Collection's "New Collection" dialog. What it reads goes on
+  to an existing flow, and the dialog itself never calls the server:
+  - an add-me link or a bare token goes to `AddMeFlow`, opened over the Friends page;
+  - a session invite link goes to the ordinary join flow, with Friends closed.
+- **A name for every request.** Sending a request needs a profile name, whichever way it is sent. The
+  client shows a "Set your name first" step with Open Profile, and `api/friends.ts` refuses with 409
+  `no_name`, matching the existing `link` refusal. Answering a request never needs a name: I see no
+  reason it should, because a request only ever reaches an account the sender already knows by name
+  (a suggestion is named, and a link's owner needed a name to make it).
+
+No schema change, no new route, no new dependency, no new `data-tour` target.
+
+### 14.2 Files touched
+
+| File | Change | Reuse |
+|---|---|---|
+| `src/lib/joinLink.ts` | Extract `tokenAfterParam(text, param)` from `inviteTokenFrom`; `inviteTokenFrom` calls it, with no change in behaviour | the existing `join=` search, decode and trailing-punctuation trim |
+| `src/lib/friendLink.ts` | `addFriendInputFrom(text)` (14.3) | `tokenAfterParam`, `isInviteToken` |
+| `src/lib/joinInput.ts` | `ADD_FRIEND_MESSAGES`, beside `JOIN_INPUT_MESSAGES` | the picture messages, word for word (A19) |
+| `src/components/join/PasteLinkDialog.tsx` **(new)** | The body of `JoinSessionDialog`, moved here and given props (14.4) | everything `JoinSessionDialog` does today |
+| `src/components/join/JoinSessionDialog.tsx` | Becomes a thin wrapper round `PasteLinkDialog` with today's copy, ids and `inviteTokenFrom`; its markup doesn't change | `JoinSessionDialog.module.css` stays where it is, imported by `PasteLinkDialog` |
+| `src/components/friends/AddFriendDialog.tsx` **(new)** + `.module.css` | The name step, or `PasteLinkDialog` with the Add friend copy | `PasteLinkDialog`, `useProfile` |
+| `src/components/friends/NameFirstStep.tsx` **(new, pure)** | The "Set your name first" dialog body, shared by `AddFriendDialog` and `AddMeFlow` | `ModalDialog`, the confirm styles |
+| `src/components/friends/AddMeFlow.tsx` | A `from` prop (Close only on `own` and `friends` from Add friend, A21); a `no_name` stage; `onClose` can ask for Profile | the existing stages and texts |
+| `src/components/friends/FriendsDialog.tsx` (+ css) | The Add friend button; the paste dialog and `AddMeFlow` as siblings; reload after the flow; new props `canAdd`, `onInvite` | `FriendsOnHati` remounted by `key` |
+| `src/components/friends/FriendsOnHati.tsx` | An `announce` prop seeding its status line; the no-name note on People you may know; a `no_name` answer handled | the existing `note`, row errors and `.touch` |
+| `src/App.tsx` | `FriendsDialog` gets `canAdd` and `onInvite`; `closeAddMe` handles `openProfile` | `setJoin`, as the paste dialog's `onInvite` does |
+| `api/friends.ts` | The name check in `request` (14.6) | the `link` refusal's text and code |
+| `api/_validate.ts` | **No change.** The check is on the stored account, not on the request body, so it belongs in the handler, as `link`'s does. | |
+
+### 14.3 Reading pasted or decoded text (BR-FR12, AC-F4.47, AC-F4.48, AC-F4.53, AC-F4.54)
+
+In `src/lib/joinLink.ts`:
+
+```ts
+/**
+ * The token in the first `{param}=` that follows `?` or `&`, anywhere in the text and on any host,
+ * with punctuation straight after the link trimmed; null when there is none or it isn't
+ * token-shaped. Shared by the invite and the add-me readers.
+ */
+export function tokenAfterParam(text: string, param: 'join' | 'friend'): string | null;
+
+export function inviteTokenFrom(text: string): string | null {
+  const trimmed = text.trim();
+  if (isInviteToken(trimmed)) return trimmed;
+  return tokenAfterParam(trimmed, 'join');
+}
+```
+
+`tokenAfterParam` is today's body of `inviteTokenFrom` after its bare-token line, with `join` made a
+parameter:
+- the regex is `new RegExp(`[?&]${param}=([^&#\\s]*)`)`;
+- `decodeURIComponent`, where a throw gives null;
+- the same `/[.,;:!?)\]}'"’”]+$/u` trim;
+- then `isInviteToken`.
+
+`joinLink.test.ts` passes unchanged, which shows `inviteTokenFrom` kept its behaviour.
+
+In `src/lib/friendLink.ts`:
+
+```ts
+export type AddFriendInput = { kind: 'friend'; token: string } | { kind: 'invite'; token: string };
+
+/** What the Add friend dialog does with a pasted text or a QR's text (BR-FR12), or null. */
+export function addFriendInputFrom(text: string): AddFriendInput | null {
+  const trimmed = text.trim();
+  const friend = tokenAfterParam(trimmed, 'friend');            // 1. an add-me link
+  if (friend !== null) return { kind: 'friend', token: friend };
+  const invite = tokenAfterParam(trimmed, 'join');              // 2. a session invite link
+  if (invite !== null) return { kind: 'invite', token: invite };
+  if (isInviteToken(trimmed)) return { kind: 'friend', token: trimmed }; // 3. a bare token (A20)
+  return null;                                                  // 4. not a Hati link
+}
+```
+
+- Text holding both a `friend=` link and a `join=` link gives the add-me link (AC-F4.54), because
+  rule 1 runs first.
+- `?befriend=` or `#friend=` isn't a match, because the name must follow `?` or `&`.
+- A `friend=` value that can't be decoded or isn't token-shaped falls through to rules 2 to 4, the
+  same as `inviteTokenFrom` treats a bad `join=` value.
+
+### 14.4 The shared paste dialog (`PasteLinkDialog`)
+
+Move all of `JoinSessionDialog`'s state, effects, handlers and markup into
+`src/components/join/PasteLinkDialog.tsx`, generic over what it reads:
+
+```ts
+type Props<T> = {
+  /** Prefix of the three ids: `${idPrefix}-title`, `${idPrefix}-link`, `${idPrefix}-message`. */
+  idPrefix: string;
+  title: string;
+  /** Shown under the title when given ("Track a shared bill"). */
+  subtitle?: string;
+  /** The line above the field. */
+  hint: string;
+  fieldLabel: string;
+  /** Reads pasted text or a QR's text; null means it isn't a link this dialog takes. */
+  read: (text: string) => T | null;
+  /** The texts for each message key; `notInviteLink` and `notInviteQr` are this dialog's own. */
+  messages: Record<JoinInputMessage, string>;
+  onFound: (value: T) => void;
+  onCancel: () => void;
+  /** Added to Upload QR code and Continue; Add friend uses it for its 44px phone height. */
+  buttonClassName?: string;
+};
+```
+
+Behaviour is today's:
+- Continue is disabled while the text is empty or blank, or while reading.
+- A failed `read` on submit sets `notInviteLink`; on a QR it sets `notInviteQr`.
+- A found QR goes straight on (AC-F4.51).
+- `tooLarge` and `reading` work as now, and so do the reset of the file input value (AC-F4.49) and
+  the dropped result after close.
+- Focus goes to the title on a phone and to the field on a desktop (AC-F4.58).
+- The message line is always rendered with `role="status"` (AC-F4.59).
+- The field turns off autocorrect, autocapitalise and spellcheck, and uses `inputMode="url"`
+  (AC-F4.59).
+- `aria-invalid` is set only for `notInviteLink`.
+
+`JoinSessionDialog` becomes:
+
+```tsx
+<PasteLinkDialog idPrefix="join-session" title="New Collection" subtitle="Track a shared bill"
+  hint="Paste the invite link you were sent, or upload the QR code." fieldLabel="Invite link"
+  read={inviteTokenFrom} messages={JOIN_INPUT_MESSAGES} onFound={onInvite} onCancel={onCancel} />
+```
+
+`JoinSessionDialog.test.ts` must pass with no change. It is the guard that the extraction left
+Collection's dialog exactly as it was.
+
+`ADD_FRIEND_MESSAGES` in `joinInput.ts`:
+
+```ts
+/** The Add friend dialog's texts: the picture messages are the Join dialog's, word for word (A19). */
+export const ADD_FRIEND_MESSAGES: Record<JoinInputMessage, string> = {
+  ...JOIN_INPUT_MESSAGES,
+  notInviteLink: "That isn't a Hati add-me link. Paste the whole link, or upload the QR code.",
+  notInviteQr: "That QR code isn't a Hati add-me link.",
+};
+```
+
+The key names stay as they are, so the message type isn't widened. Their meaning, "not a link this
+dialog takes", is said once in `PasteLinkDialog`'s comment.
+
+### 14.5 The Add friend dialog and the hand-offs
+
+**`NameFirstStep`** (pure; props `idPrefix`, `title`, `onCancel`, `onOpenProfile`):
+- a `ModalDialog` labelled by its title;
+- the message *"Set your name in Profile first, so people can see who's asking to be friends."*;
+- buttons Cancel and **Open Profile** (primary).
+
+**`AddFriendDialog`** (props `onAddMe(token)`, `onInvite(token)`, `onCancel`, `onOpenProfile`):
+- **no name** (`profile.status === 'ready' && profile.displayName === null`): `<NameFirstStep
+  idPrefix="add-friend" title="Add friend" …/>`, with no field and no upload (AC-F4.55, AC-F4.64);
+- **otherwise:**
+
+  ```tsx
+  <PasteLinkDialog idPrefix="add-friend" title="Add friend"
+    hint="Paste the add-me link a friend sent you, or upload their QR code." fieldLabel="Add-me link"
+    read={addFriendInputFrom} messages={ADD_FRIEND_MESSAGES}
+    onFound={(v) => (v.kind === 'friend' ? onAddMe(v.token) : onInvite(v.token))}
+    onCancel={onCancel} />
+  ```
+
+  It is mounted only while open, so each opening starts empty (AC-F4.45).
+
+**`FriendsDialog`** gains:
+- **Props:**
+  - `canAdd: boolean`. App passes `phase === 'off' && screen.kind !== 'practice'`, so the button is
+    hidden, not inert, during the tour or a guide (AC-F4.57, A22).
+  - `onInvite(token)`.
+- **State:**
+  - `adding: null | 'paste' | { token: string }`;
+  - `listKey: number`;
+  - `note: string`.
+- **The button:** when `canAdd`, a primary `Button` "Add friend" (`ref` kept) as the first child of
+  `.scroll`, above `FriendsOnHati` (AC-F4.44). It sets `adding = 'paste'`.
+- **The paste dialog:** `adding === 'paste'` renders `AddFriendDialog` as a **sibling** of the
+  Friends `ModalDialog`, in the component's fragment, so its clicks and Escape never reach Friends.
+  - `onCancel` sets `adding = null` and focuses the Add friend button (AC-F4.59).
+  - `onAddMe(token)` sets `adding = { token }`. The paste dialog unmounts, and `AddMeFlow` mounts in
+    its place (AC-F4.51).
+  - `onInvite(token)` calls the prop. App closes Friends and starts the join flow (14.5, App).
+  - `onOpenProfile` calls the existing `onOpenProfile`, which closes Friends and opens Profile.
+- **The add-me flow:** `adding` holding a token renders `<AddMeFlow raw={token} from="friends"
+  onClose={end} />`, also a sibling. `end(result)`:
+  - `result?.openProfile` calls `onOpenProfile`;
+  - otherwise it sets `adding = null` and `note = result?.announce ?? ''`, bumps `listKey`, and
+    focuses Add friend.
+  - `FriendsOnHati` gets `key={listKey}` and `announce={note}`, so it remounts, reloads its lists,
+    and shows the announcement in its own status line (AC-F4.52, A24, S31). The pasted text isn't
+    kept anywhere.
+
+**`AddMeFlow`** changes:
+- **`from?: 'link' | 'friends'`**, default `'link'`. With `'friends'`, the `own` and `friends`
+  stages show **Close** only, as the primary button (AC-F4.51, A21). Every other stage is as today.
+- **A `no_name` stage**, rendered with `NameFirstStep` (`idPrefix="add-me"`, title "Set your name
+  first"):
+  - after the preview, an `open` outcome becomes `no_name` when `profile.status === 'ready' &&
+    profile.displayName === null` (AC-F4.61);
+  - every other outcome is unchanged, so `asked_you`'s Accept still works with no name (AC-F4.62);
+  - in `send`, a 409 `no_name` also goes to this stage (AC-F4.66).
+- **`onClose`'s result** gains `openProfile?: true`, which Open Profile sends.
+- Export the pure `stageAfterPreview(outcome: FriendLinkOutcome, named: boolean): Stage` and
+  `closeOnly(stage: Stage, from: 'link' | 'friends'): boolean`, so 14.8 can test them statically.
+
+**`FriendsOnHati`** changes:
+- **`announce?: string`** seeds `note` (`useState(announce ?? '')`).
+- **No name** (`useProfile()` is ready and `displayName` is null):
+  - People you may know shows, above its list, a `p` with the AC-F4.63 text and an **Open Profile**
+    button (`className={styles.touch}`), which calls `onOpenProfile`;
+  - the suggestions' "Add friend" buttons aren't rendered (AC-F4.63, S28);
+  - Requests' Accept and Decline are unaffected.
+- **In `addFriend`,** a 409 `no_name` sets the row's error to the AC-F4.63 text and shows an Open
+  Profile button under it (AC-F4.66).
+
+**`App.tsx`:**
+
+```tsx
+<FriendsDialog
+  canAdd={phase === 'off' && screen.kind !== 'practice'}
+  onInvite={(token) => {
+    // Friends closes and the ordinary join flow opens on the link, as New Collection's does
+    // (AC-F4.53, A23). There is no stash, and nothing about friends is said.
+    setFriendsOpen(false);
+    setJoin({ raw: token, started: true, stashed: false });
+  }}
+  …existing props…
+/>
+```
+
+`closeAddMe` (the link path) adds `if (result?.openProfile) setProfileOpen(true);`. The stash is
+cleared as for any other ending, so a person who sets their name opens the link again (S27).
+
+### 14.6 Server: a name for every request (`api/friends.ts`)
+
+Add a helper beside `atCap`:
+
+```ts
+/** Whether the caller has a profile name; a request is never sent without one (BR-FR13). */
+async function named(db: Db, me: string): Promise<boolean> {
+  const { rows } = await db.sql<{ display_name: string | null }>`
+    select display_name from users where id = ${me}`;
+  const name = rows[0]?.display_name;
+  return typeof name === 'string' && name.trim() !== '';
+}
+
+const NO_NAME = { error: 'Set your name in Profile first.', code: 'no_name' } as const;
+```
+
+`link` uses `named` in place of its own three lines. Its answer (409 with the same text and code)
+doesn't change.
+
+In `request`, inside the transaction, check `if (!(await named(client, me))) return answer(409,
+NO_NAME);` in exactly two places, each **before** `atCap`:
+1. the no-row branch, before the insert (a new request);
+2. the declined-and-token branch, before the reopening `update` (a reopened request).
+
+The other branches don't check, and answer as today (AC-F4.65, S29):
+- `accepted` is 409 `already_friends`;
+- pending and mine is 200, a repeat;
+- pending and theirs accepts, because answering needs no name;
+- declined with a ref is 200 or 404.
+
+`accept` and `decline` never check.
+
+Codes for `POST /api/friends` `request` after the change:
+- 201 `pending` or `accepted`;
+- 200 `pending`;
+- 404 `not_found` or `dead_link`;
+- 409 `own_link`, `already_friends`, `too_many_requests` or **`no_name`**;
+- 400, 401, 405 and 500 as before.
+
+### 14.7 Phone and desktop
+
+| | Desktop | Phone (`@media (max-width: 640px)`) |
+|---|---|---|
+| Add friend button | normal size, at the start of the row above Friends on Hati | `width: 100%; min-height: 44px` (AC-F4.44, AC-F4.59) |
+| Paste dialog | the Join dialog's layout; focus on the field (AC-F4.58) | the Join dialog's layout; focus on the title. Upload QR code and Continue get `min-height: 44px` through `PasteLinkDialog`'s optional `buttonClassName` prop, set only by `AddFriendDialog` (from its own `AddFriendDialog.module.css`, rule inside the phone block). New Collection passes none and doesn't change |
+| Upload | the file picker | the phone's own picker (`accept="image/*"`, no `capture`), so photo library or files and no live camera (AC-F4.58) |
+| Name step, add-me flow | the confirm dialog layout | the confirm dialog layout |
+| Open Profile on People you may know | small button | `.touch` (44px) |
+
+### 14.8 Test plan
+
+| AC / rule | Test |
+|---|---|
+| BR-FR12, AC-F4.47, AC-F4.48, AC-F4.53, AC-F4.54, A20 | `src/lib/friendLink.test.ts`: `addFriendInputFrom` on a `friend=` link from any host; with `.`, `)` and `”` after it; inside a sentence; `&friend=` after other parameters; a `join=` link → invite; both in one text → friend; a bare token → friend; "hello", `https://example.com`, `?befriend=` and an undecodable `%` → null |
+| `inviteTokenFrom` unchanged | `src/lib/joinLink.test.ts` passes unchanged; add `tokenAfterParam` cases for both params |
+| AC-F4.45, AC-F4.46, AC-F4.58, AC-F4.59 (markup) | `src/components/friends/AddFriendDialog.test.ts` **(new**, `renderToStaticMarkup` of `PasteLinkDialog` with the Add friend props): the title "Add friend", the hint and "Add-me link" verbatim; ids `add-friend-title`, `-link` and `-message`; `aria-describedby`; `role="status"`; `inputmode="url"`; autocorrect and autocapitalize off and spellcheck false; Continue disabled; Upload QR code before Cancel and Continue; no `data-tour` (AC-F4.60) |
+| AC-F4.47, AC-F4.49, AC-F4.50 (texts), A19 | same file: `ADD_FRIEND_MESSAGES` verbatim, and its picture messages identical to `JOIN_INPUT_MESSAGES` |
+| AC-F4.55, AC-F4.61, AC-F4.63 (name step) | same file: `NameFirstStep` markup has the message verbatim, Cancel and Open Profile, and no `input` |
+| New Collection unchanged | `src/components/join/JoinSessionDialog.test.ts` passes **unchanged** |
+| AC-F4.51, A21, AC-F4.61, AC-F4.62 | `src/components/friends/AddMeFlow.test.ts` **(new)**: `stageAfterPreview('open', false)` is `no_name`; `('open', true)` is `open`; `asked_you`, `requested`, `friends` and `own` unchanged when unnamed; `closeOnly('own' \| 'friends', 'friends')` true, and false from `'link'` |
+| AC-F4.65 | `src/lib/friendsApi.test.ts`: an unnamed account (null, and only spaces) asking a new person → 409 `no_name`, no insert, no notification, checked before the cap; reopening a declined row by link → 409 `no_name`, no update; the other person's request waiting → 201 `accepted` with no name; its own pending request → 200; `accept` and `decline` with no name → 200; `link` with no name → 409 `no_name`, the same as before |
+| AC-F4.60 | `targets.test.ts`, `steps.test.ts` and `guides/guides.test.ts` pass with no change |
+
+**Checks for the ui-ux-tester** (phone 375 and 320px, desktop; two `+clerk_test` accounts on
+separate origins):
+
+| AC | Check |
+|---|---|
+| AC-F4.44, AC-F4.57 | The button is at the top with any lists, and in the empty state; full width and 44px on phone; hidden while the tour or the Collection guide runs, back after |
+| AC-F4.45 to AC-F4.48 | Opens empty; blank text keeps Continue off and Enter does nothing; "hello" → the message and `aria-invalid`, cleared by typing; a message with the link and a full stop → the flow |
+| AC-F4.49, AC-F4.50 | Upload: "Reading the QR…" and the button off; a photo with no QR; a payment QR → "That QR code isn't a Hati add-me link."; the same file again after a failure; a 25 MB file |
+| AC-F4.51, AC-F4.52 | B's add-me QR from a phone screenshot → "Add Ben as a friend?" → Send → back on Friends with Ben under Sent requests and the status line; the own link → Close only; already friends → Close only; requested; asked_you → Accept; a reset link → dead |
+| AC-F4.53, AC-F4.54 | An invite link pasted → Friends closes and "Checking the invite link…" opens; its QR the same; a text with both → the add-me flow |
+| AC-F4.55, AC-F4.61 to AC-F4.66 | With no name: Add friend shows the step; opening B's link → "Set your name first" → Open Profile opens Profile; B had asked first → Accept works; People you may know has the note and no buttons; remove the name on another tab, then Add friend on a stale page → the step |
+| AC-F4.58, AC-F4.59 | Focus on the title on a phone and on the field on a desktop; Escape and Cancel return focus to Add friend; VoiceOver reads each message |
+
+### 14.9 Tasks (in order)
+
+1. **Lib:**
+   - `tokenAfterParam` in `joinLink.ts`, with `inviteTokenFrom` calling it;
+   - `addFriendInputFrom` in `friendLink.ts`;
+   - `ADD_FRIEND_MESSAGES`;
+   - their tests.
+   - Verify: `joinLink.test.ts` passes unchanged.
+2. **API:** `named` and `NO_NAME` in `api/friends.ts`; `link` uses them; the two checks in
+   `request`; the `friendsApi.test.ts` cases.
+3. **Extract:** `PasteLinkDialog`, and slim `JoinSessionDialog` to the wrapper.
+   - Verify: `JoinSessionDialog.test.ts` passes unchanged.
+4. **UI:** `NameFirstStep` and `AddFriendDialog`, with `AddFriendDialog.test.ts`.
+5. **Flow:** `AddMeFlow`'s `from`, `no_name` stage, `openProfile`, and the two pure helpers, with
+   `AddMeFlow.test.ts`.
+6. **Friends page:**
+   - `FriendsDialog`'s button, siblings, `canAdd`, `onInvite`, reload and focus;
+   - `FriendsOnHati`'s `announce`, the no-name note and the `no_name` answer;
+   - the phone CSS.
+7. **App:** `canAdd` and `onInvite` on `FriendsDialog`; `openProfile` in `closeAddMe`.
+8. **Final checks:**
+   - `npm run lint`, `npx tsc -b`, `npm test` and `npm run build`, with real results;
+   - the three tour tests;
+   - then the local URL (port 3000) and the branch for the owner's check.
+
+### 14.10 Risks and effort
+
+| Risk | Guard |
+|---|---|
+| **Extracting `PasteLinkDialog` changes New Collection.** | Its markup test passes unchanged; the tester opens New Collection once |
+| **A stale page lets a no-name account send.** | The server refuses (`no_name`), and the client shows the step on that answer |
+| **Two dialogs over Friends (paste, then the flow) mishandle Escape or focus.** | They are siblings, never nested; only one is mounted at a time; focus goes back to Add friend explicitly |
+| **A bare invite token pasted into Add friend reads as an add-me token.** | Accepted (A20); it ends on "This link doesn't work any more"; full invite links are recognised |
+
+Size: **small to medium**. No schema, no route, and one small server change; most of the work is the
+extraction and the Friends page wiring.
+
+### 14.11 Release impact
+
+Still part of **0.14.0** (MINOR). The devops-engineer applies it at the uat ship; `package.json`
+isn't touched here.
+
+### 14.12 Decisions for the user
+
+None. Owner answers 4 and 5 settle both parts. Assumptions S26 to S31 are in the report.

@@ -3,8 +3,8 @@
 Status: written 2026-12-07 by the business-analyst. Both questions for the owner were answered the
 same day ([section 14](#14-owner-answers-2026-12-07)) and are worked into every criterion, rule,
 edge case and track below. The owner later added masking (item 3) and the "Add friend" button
-(item 4, US-F4.8). One question from item 4 is open, in section 14; the analyst's own decisions are
-assumptions in section 12.
+(item 4, US-F4.8) and a name for every friend request (item 5). No questions remain open; the
+analyst's own decisions are assumptions in section 12.
 
 > **Overrides of the intake brief and the architect's brief (owner, 2026-12-07):**
 > 1. **A receiver is anyone owed money on at least one Final Settlement line**, not a member with a
@@ -870,8 +870,8 @@ used.
 
 **AC-F4.55** Given the user has no profile name, when "Add friend" is tapped, then the dialog shows
 *"Set your name in Profile first, so people can see who's asking to be friends."* with Cancel and
-**Open Profile**, and no field or upload. Open Profile closes Friends and opens Profile. (See
-the open question in section 14 about the same rule for opening a link.)
+**Open Profile**, and no field or upload. Open Profile closes Friends and opens Profile. The same
+rule holds for every other way to send a request (owner answer 5, AC-F4.61 to AC-F4.66).
 
 **AC-F4.56** Given 50 requests already waiting, when "Send friend request" is tapped from this
 dialog's flow, then the AC-F4.12 message shows, as it does for a suggestion.
@@ -1109,6 +1109,10 @@ targets.
   add-me token; else it isn't a Hati link. The dialog never stores anything and never calls the
   server itself; the add-me flow and the join flow do their own checks. Sending a request from it
   needs a profile name (AC-F4.55).
+- **BR-FR13 · A name for every request (owner answer 5).** Sending a friend request, by an add-me
+  link, the Add friend dialog or a suggestion, needs a profile name; the server refuses one from an
+  account without a name (`no_name`). Answering a request (Accept or Decline, or sending back to
+  someone whose request is already waiting, which accepts it) needs no name.
 
 ---
 
@@ -1255,7 +1259,7 @@ What's new v4; the two new guide steps and their scene data.
 | **Foundation** (`feature-0-14-schema`) | The schema and shared types the rules need: `users.pay_methods`, `users.friend_token`, `expense_sessions.pay_to`, `contacts`, `friendships`, `notifications`; types `PayMethod`, `PayTo`, `Contact`, `Friend`, `NotificationItem`, `Session.payTo?`. No behaviour; no AC is checked here. |
 | **A** (`feature-payment-details`) | F1 and F3: US-F1.1 to US-F1.5 (AC-F1.1 to AC-F1.38 with AC-F1.1a, AC-F1.28a, AC-F1.31a and AC-F1.36a; the friend source stubbed until C), the receiver rule from settlement lines in the browser **and in the server's `pay_to` filter** (BR-PD1, owner answer 1), US-F3.1 to US-F3.3 (AC-F3.1 to AC-F3.18; the Saved contacts section is built here and mounted by C), BR-PD*, BR-MT* (own and contact sources), BR-SD*, the v18 encoder, and the `collection-you-owe` target. |
 | **B** (`feature-notifications`) | F2: US-F2.1 to US-F2.5 (AC-F2.1 to AC-F2.24), BR-NT*, the claim, confirm, decline and member-joined notifications, the bell and its `notifications-bell` target. The friend-request and session-sent rows render once C adds them. |
-| **C** (`feature-friends`) | F4: US-F4.1 to US-F4.8 (AC-F4.1 to AC-F4.60), including remove friend and its deletion of "Session sent to you" notifications (US-F4.7, BR-FR9, owner answer 2) and the Add friend paste-or-upload dialog (US-F4.8, BR-FR12, owner answer 4), BR-FR*, the friend source in matching (AC-F1.5, AC-F1.7, AC-F1.9, AC-F1.16), friend-request, accepted and session-sent notifications (AC-F2.16 to AC-F2.22), mounting Saved contacts, What's new v4 (AC-X1) and the guide (AC-X2 to AC-X5). C merges A and B before it finishes. |
+| **C** (`feature-friends`) | F4: US-F4.1 to US-F4.8 (AC-F4.1 to AC-F4.66), including remove friend and its deletion of "Session sent to you" notifications (US-F4.7, BR-FR9, owner answer 2) and the Add friend paste-or-upload dialog (US-F4.8, BR-FR12, owner answer 4), BR-FR*, the friend source in matching (AC-F1.5, AC-F1.7, AC-F1.9, AC-F1.16), friend-request, accepted and session-sent notifications (AC-F2.16 to AC-F2.22), mounting Saved contacts, What's new v4 (AC-X1) and the guide (AC-X2 to AC-X5). C merges A and B before it finishes. |
 
 No owner answer needs a schema change (Add friend is browser-only and reuses the existing
 `preview` and `request` actions), so Foundation is unchanged: the receiver rule is code in
@@ -1302,8 +1306,9 @@ Foundation already creates.
 ## 14. Owner answers (2026-12-07)
 
 Both questions the analyst raised were answered by the owner on 2026-12-07, and the owner added
-two decisions the same day: masking (item 3) and the Add friend button (item 4). One question from
-item 4 is open, at the end of this section.
+three decisions the same day: masking (item 3), the Add friend button (item 4), and a profile name
+for every friend request (item 5, which answers the question item 4 raised). No questions remain
+open.
 
 1. **Who is a receiver.** *Asked:* should "How to pay" list everyone owed on a Final Settlement line,
    rather than only people with a positive net balance? Hati's settlement cancels mutual debts but
@@ -1383,13 +1388,41 @@ item 4 is open, at the end of this section.
    change: no new `data-tour` target and no guide step; the button is hidden while the tour or a
    guide runs.
 
-### Open question from item 4
+5. **A profile name for every friend request (owner decision, 2026-12-07; answers the question item
+   4 raised).** *Asked:* should an account with no profile name be able to send a friend request at
+   all? *Answer:* **no.** Every request needs a name, however it is sent: an add-me link, the Add
+   friend dialog, or a suggestion. The client shows the "Set your name in Profile first" step with
+   Open Profile, and the server refuses a request from an account with no name. Answering a request
+   needs no name. Because a request can no longer be sent without a name, "A Hati user wants to be
+   friends on Hati" no longer comes from a nameless sender; it remains only for a request whose
+   sender has since removed their name or deleted their account (BR-NT8).
 
-1. **Should an account with no profile name be able to send a friend request at all?** Add friend
-   asks for a name first (AC-F4.55), and sharing your own add-me link already needs one (the server's
-   `no_name`). But opening someone's add-me link (US-F4.4) still lets an unnamed account send a
-   request, and the person asked then sees "A Hati user wants to be friends on Hati", with no way to
-   tell who it is. **Recommended: require a name for every request**, from a link, the Add friend
-   dialog or a suggestion: the add-me flow shows the same "Set your name in Profile first" step, and
-   the server refuses with `no_name`. It is a few lines in Track C. If the owner says no, AC-F4.55
-   is relaxed to match, so both ways in behave alike.
+   **AC-F4.61** Given the user has no profile name, when an opened add-me link's check comes to
+   `open` (US-F4.4), then instead of "Add {name} as a friend?" the dialog shows the title *"Set your
+   name first"*, the message *"Set your name in Profile first, so people can see who's asking to be
+   friends."*, and Cancel and **Open Profile**. Open Profile closes the dialog and opens Profile;
+   Cancel closes it. No request is sent.
+
+   **AC-F4.62** Given the user has no profile name, when an opened add-me link's check comes to
+   `asked_you`, `requested`, `friends`, `own` or `dead_link`, then that state shows as in US-F4.4,
+   and **Accept** on `asked_you` works: answering a request needs no name.
+
+   **AC-F4.63** Given the user has no profile name and People you may know has suggestions, then
+   the part shows *"Set your name in Profile first, so people can see who's asking to be friends."*
+   with **Open Profile** above the names, and no "Add friend" button on any suggestion. Open Profile
+   closes Friends and opens Profile. Once a name is saved, the buttons are back the next time
+   Friends opens.
+
+   **AC-F4.64** Given the Add friend dialog (AC-F4.55), then the same rule holds there, as written.
+
+   **AC-F4.65** [API] Given an account with no profile name (none, or only spaces), when it sends a
+   request that would create a new request or reopen a declined one, then the server answers 409
+   with code `no_name`, stores nothing and notifies no one. A request that answers one already
+   waiting from the other person still accepts it, and a repeat of the user's own waiting request
+   still answers as before. Accept and Decline never check the name.
+
+   **AC-F4.66** Given the server refuses with `no_name` anyway (the name was removed on another
+   device after the page loaded), then the user sees the same "Set your name first" step: in the
+   add-me dialog as in AC-F4.61, and under the suggestion as its message, with Open Profile.
+
+   *Worked in:* AC-F4.55, BR-FR13, section 13 (Track C). Spec: `friends.md` section 14.
