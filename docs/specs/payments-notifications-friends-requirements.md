@@ -787,13 +787,13 @@ saved contact is created or changed by the removal.
 `WHATS_NEW_VERSION` becomes 4. Three notes, in this order, none with "Show me how":
 
 1. **How to pay.** "Add your GCash, Maya, bank account or payment QR in Profile. When a session is
-   finished, the SOA lists how to pay everyone who's owed, and members who joined can tap How to pay
+   finished, the SOA lists how to pay everyone who's owed, and members who joined can tap “How to pay”
    on what they owe."
 2. **Notifications.** "The bell at the top tells you when someone says they've paid you, when your
    payment is confirmed or declined, when someone joins your session, and when you get a friend
    request."
 3. **Friends.** "Open Friends in your account menu to add people you've shared a session with, or
-   share your add-me link. Send a finished session straight to a friend from Share with members, and
+   share your add-me link. Send a finished session straight to a friend from “Share with members”, and
    keep payment details for people who aren't on Hati as saved contacts."
 
 **AC-X1** Given an onboarded account that last saw version 3, then What's new shows these three under

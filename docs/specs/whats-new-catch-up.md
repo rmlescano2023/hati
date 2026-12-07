@@ -77,7 +77,7 @@ the JSX had `&ldquo;`/`&rdquo;` or `“ ”`, straight apostrophes where it had 
 
 | version | title | body |
 |---|---|---|
-| 3 | `Joined sessions.` | `On a finished session, tap Share with members and share the link. Each person signs in, picks who they are, and follows what they owe or are owed in their own Collection.` |
+| 3 | `Joined sessions.` | `On a finished session, tap “Share with members” and share the link. Each person signs in, picks who they are, and follows what they owe or are owed in their own Collection.` |
 | 3 | `“I've paid.”` | `Members who joined can tell you they've paid. It waits until you confirm or decline it, so you both end up with the same figures.` |
 | 3 | `Collection and History.` | `Collection now shows only what's still being paid; settled sessions are in History.` |
 | 2 | `Receipts, item by item.` | `In Custom Amounts, type a receipt the way it's printed: what each person had, dishes people shared, discounts like PWD or senior, and service charges. Hati works out each person's share.` |

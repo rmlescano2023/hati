@@ -56,7 +56,7 @@ describe('WHATS_NEW_NOTES', () => {
       {
         version: 4,
         title: 'How to pay.',
-        body: "Add your GCash, Maya, bank account or payment QR in Profile. When a session is finished, the SOA lists how to pay everyone who's owed, and members who joined can tap How to pay on what they owe.",
+        body: "Add your GCash, Maya, bank account or payment QR in Profile. When a session is finished, the SOA lists how to pay everyone who's owed, and members who joined can tap “How to pay” on what they owe.",
       },
       {
         version: 4,
@@ -66,12 +66,12 @@ describe('WHATS_NEW_NOTES', () => {
       {
         version: 4,
         title: 'Friends.',
-        body: "Open Friends in your account menu to add people you've shared a session with, or share your add-me link. Send a finished session straight to a friend from Share with members, and keep payment details for people who aren't on Hati as saved contacts.",
+        body: "Open Friends in your account menu to add people you've shared a session with, or share your add-me link. Send a finished session straight to a friend from “Share with members”, and keep payment details for people who aren't on Hati as saved contacts.",
       },
       {
         version: 3,
         title: 'Joined sessions.',
-        body: 'On a finished session, tap Share with members and share the link. Each person signs in, picks who they are, and follows what they owe or are owed in their own Collection.',
+        body: 'On a finished session, tap “Share with members” and share the link. Each person signs in, picks who they are, and follows what they owe or are owed in their own Collection.',
       },
       {
         version: 3,
