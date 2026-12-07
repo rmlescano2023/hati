@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PDF_HEADING_WORD_MAX,
   breakLongWords,
+  payQrFileName,
   printableSessionName,
   qrFileName,
   soaFileName,
@@ -118,5 +119,11 @@ describe('breakLongWords', () => {
     expect(breakLongWords(`Trip ${'y'.repeat(30)}`, 18)).toBe(
       `Trip ${'y'.repeat(18)}\n${'y'.repeat(12)}`,
     );
+  });
+});
+
+describe('payQrFileName', () => {
+  it('names the file for the member and the label', () => {
+    expect(payQrFileName('Dino', 'GCash QR')).toBe('Hati-pay-Dino-GCash-QR.png');
   });
 });

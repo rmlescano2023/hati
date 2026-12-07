@@ -97,3 +97,8 @@ export function soaFileName(name: string | null, date: string): string {
 export function qrFileName(name: string | null, date: string): string {
   return `Hati-QR-${fileSafeName(name) || date}.png`;
 }
+
+/** A saved payment QR's file name: `Hati-pay-<member>-<label>.png`. */
+export function payQrFileName(member: string, label: string): string {
+  return `Hati-pay-${fileSafeName(`${member} ${label}`)}.png`;
+}

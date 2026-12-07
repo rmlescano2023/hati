@@ -451,3 +451,28 @@ describe('an Equal Split item with adjustments, as an older build sees it (BR-ES
     expect(equalSplitOf(out!)).toMatchObject({ price: 3000, adjustments: [] });
   });
 });
+
+describe('parseSession and payTo (BR-PD3, BR-PD5)', () => {
+  const method = {
+    id: 'pm_1',
+    type: 'ewallet',
+    provider: 'gcash',
+    accountName: 'Dino',
+    mobile: '09171234567',
+  };
+  const body = (payTo: unknown) => ({ id: 'session_1', members: ['Dino'], records: [], payTo });
+
+  it('keeps a valid payTo', () => {
+    expect(parseSession(body([{ member: 'Dino', methods: [method] }]))?.payTo).toEqual([
+      { member: 'Dino', methods: [method] },
+    ]);
+  });
+
+  it('drops a malformed one, and leaves the key out when there is none', () => {
+    expect(parseSession(body([{ member: 'Dino', methods: [{ junk: 1 }] }]))).not.toHaveProperty(
+      'payTo',
+    );
+    expect(parseSession(body('nope'))).not.toHaveProperty('payTo');
+    expect(parseSession({ id: 'session_1' })).not.toHaveProperty('payTo');
+  });
+});
