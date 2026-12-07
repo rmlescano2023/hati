@@ -5,7 +5,7 @@ import { sessionDisplayTitle } from '../src/lib/sessionLabel.js';
 import { everyLinePaid } from '../src/lib/collection.js';
 import type { InviteAnswer, InvitePreview, Payment, PurchaseRecord } from '../src/types';
 import { ensureUser, getUserId, iso, loadSessions, pool } from './_shared.js';
-import { notify } from './_notify.js';
+import { notificationTitle, notify } from './_notify.js';
 import { parseInviteInput } from './_validate.js';
 
 const DEAD_LINK = { error: "This link doesn't work any more.", code: 'dead_link' } as const;
@@ -34,6 +34,9 @@ type Db = Pick<typeof pool, 'sql'>;
  *   replacing it on a reset. No row is a 404 for every other account, a participant included.
  * - `{ token }`: what the token opens, for the join dialog.
  * - `{ token, member }`: join as that member.
+ *
+ * A fourth form, `{ sessionId, friendId, member }`, sends a finished session to a friend as that
+ * member. It holds nothing: the friend's tap runs the same preview and join.
  *
  * An unknown, reset, deleted-session or draft token all give the same 404, so a token can't be
  * used to learn which of those it was.
@@ -100,6 +103,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json(outcome);
   }
 
+  if (input.kind === 'send') return send(res, userId, input);
+
   // The joined row's foreign key needs the account to exist, and a brand-new one may not have
   // reached `GET /api/user` yet. It runs before the transaction, never inside one.
   await ensureUser(userId);
@@ -149,10 +154,121 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       sessionId: rows[0].id,
       data: { title: outcome.preview.title, member: input.member },
     });
+    // Joining answers an invitation sent to this account for the session, so the bell stops
+    // offering it (AC-F2.17).
+    await client.sql`
+      delete from notifications
+      where user_id = ${userId} and type = 'session_invite' and session_id = ${rows[0].id}
+        and read_at is null`;
     await client.sql`commit`;
 
     const [session] = await loadSessions(userId, rows[0].id, true);
     return res.status(201).json({ outcome: 'joined', session } satisfies InviteAnswer);
+  } catch (err) {
+    await client.sql`rollback`;
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Sends the organizer's finished session to an accepted friend, who gets a "Session sent to you"
+ * notification carrying the invite token and the member to join as (US-F4.5). Everything is
+ * checked on the locked session row, the way the join is, so a send and a join can't interleave.
+ */
+async function send(
+  res: VercelResponse,
+  userId: string,
+  input: { sessionId: string; friendId: string; member: string },
+) {
+  const client = await pool.connect();
+  try {
+    await client.sql`begin`;
+    const { rows } = await client.sql<LookupRow>`
+      select s.id, s.user_id, s.name, s.created_at, s.closed_at, s.members, s.me,
+             u.display_name as organizer_name, u.nicknames as organizer_nicknames
+      from expense_sessions s join users u on u.id = s.user_id
+      where s.id = ${input.sessionId} and s.user_id = ${userId} and s.status = 'closed'
+      for update of s`;
+    // Not the owner, a draft, or gone: the same answer for all three.
+    if (rows.length === 0) {
+      await client.sql`rollback`;
+      return res.status(404).json({ error: 'No such session.' });
+    }
+    const row = rows[0];
+
+    const { rows: friends } = await client.sql<{ friend: string }>`
+      select case when requester_id = ${userId} then addressee_id else requester_id end as friend
+      from friendships
+      where id = ${input.friendId} and status = 'accepted'
+        and ${userId} in (requester_id, addressee_id)`;
+    if (friends.length === 0) {
+      await client.sql`rollback`;
+      return res.status(404).json({ error: 'Not a friend.', code: 'not_friend' });
+    }
+    const friend = friends[0].friend;
+
+    const ledger = await readLedger(client, row);
+    if (everyLinePaid({ members: row.members, ...ledger })) {
+      await client.sql`rollback`;
+      return res.status(409).json({
+        error: 'Everyone has paid, so there is nothing left to share.',
+        code: 'all_paid',
+      });
+    }
+
+    const { rows: joined } = await client.sql<{ user_id: string; member: string }>`
+      select user_id, member from session_participants where session_id = ${row.id}`;
+    if (joined.some((j) => j.user_id === friend)) {
+      await client.sql`rollback`;
+      return res.status(409).json({
+        error: 'They have already joined this session.',
+        code: 'already_joined',
+      });
+    }
+
+    const claimed = joined.map((j) => j.member);
+    const organizer = organizerMember({ me: row.me, members: row.members }, claimed, {
+      displayName: row.organizer_name,
+      nicknames: row.organizer_nicknames ?? [],
+    });
+    const claimable = row.members.filter((m) => m !== organizer && !claimed.includes(m));
+    if (!claimable.includes(input.member)) {
+      await client.sql`rollback`;
+      // The list the link form returns, so the dialog can refresh "As" and "Tracking on Hati".
+      const [session] = await loadSessions(userId, row.id);
+      return res.status(409).json({
+        error: 'Someone else just joined as that member.',
+        code: 'taken',
+        participants: session?.participants ?? [],
+      });
+    }
+
+    const fresh = randomBytes(16).toString('base64url');
+    const { rows: tokens } = await client.sql<{ invite_token: string }>`
+      update expense_sessions set invite_token = coalesce(invite_token, ${fresh})
+      where id = ${row.id} returning invite_token`;
+
+    // Sending again replaces the friend's unread invite for this session, so the bell shows one
+    // (AC-F4.25).
+    await client.sql`
+      delete from notifications
+      where user_id = ${friend} and type = 'session_invite' and session_id = ${row.id}
+        and read_at is null`;
+    await notify(client, {
+      userId: friend,
+      type: 'session_invite',
+      actorId: userId,
+      sessionId: row.id,
+      data: {
+        title: await notificationTitle(client, row.id),
+        member: input.member,
+        token: tokens[0].invite_token,
+      },
+    });
+    await client.sql`commit`;
+    return res.status(201).json({ sent: true });
   } catch (err) {
     await client.sql`rollback`;
     throw err;

@@ -17,6 +17,8 @@ const db = vi.hoisted(() => ({
   existingToken: null as string | null,
   /** Whether the link's update matches a row at all (owner, closed). */
   linkMatches: true,
+  /** The send form's friendship lookup: the friend's account, or null for none. */
+  friend: 'user_f' as string | null,
   /** The token lookup's row, or none. */
   lookup: null as Record<string, unknown> | null,
   dates: [] as { date: string }[],
@@ -84,12 +86,17 @@ vi.mock('../../api/_shared.js', () => {
     const text = strings.join('?').replace(/\s+/g, ' ').trim();
     db.statements.push({ text, values });
     let rows: unknown[] = [];
-    if (text.startsWith('update expense_sessions set invite_token')) {
+    if (text.startsWith('update expense_sessions set invite_token') && text.includes('case when')) {
       const [reset, fresh] = values as [boolean, string];
       const token = reset || db.existingToken === null ? fresh : db.existingToken;
       rows = db.linkMatches ? [{ invite_token: token }] : [];
-    } else if (text.includes('where s.invite_token')) {
+    } else if (text.startsWith('update expense_sessions set invite_token')) {
+      // The send form's coalescing update.
+      rows = [{ invite_token: db.existingToken ?? (values[0] as string) }];
+    } else if (text.includes('where s.invite_token') || text.includes('where s.id = ?')) {
       rows = db.lookup ? [db.lookup] : [];
+    } else if (text.includes('from friendships')) {
+      rows = db.friend ? [{ friend: db.friend }] : [];
     } else if (text.startsWith('select date::text')) {
       rows = db.dates;
     } else if (text.startsWith('select r.id, r.date::text')) {
@@ -173,6 +180,7 @@ beforeEach(() => {
   db.userId = 'user_b';
   db.existingToken = null;
   db.linkMatches = true;
+  db.friend = 'user_f';
   db.lookup = lookupRow();
   db.dates = [{ date: '2026-11-01' }];
   db.joiners = [];
@@ -328,6 +336,7 @@ describe('POST /api/invites: join', () => {
       'select id, debtor,',
       'insert into session_participants',
       'insert into notifications',
+      'delete from notifications',
       'commit',
       'loadSessions',
     ]);
@@ -402,6 +411,114 @@ describe('POST /api/invites: join', () => {
       outcome: 'already',
     });
     expect(sent('insert into session_participants')).toHaveLength(0);
+  });
+});
+
+describe('POST /api/invites: join answers a sent invitation (AC-F2.17)', () => {
+  it("deletes the joiner's unread session_invite for that session before it commits", async () => {
+    await call({ token: TOKEN, member: 'Ben' });
+    const [del] = sent('delete from notifications');
+    expect(del.text).toContain("type = 'session_invite'");
+    expect(del.text).toContain('read_at is null');
+    expect(del.values).toEqual(['user_b', 'session_1']);
+  });
+});
+
+describe('POST /api/invites: send to a friend (US-F4.5)', () => {
+  const body = { sessionId: 'session_1', friendId: 'fr_abc', member: 'Ben' };
+  const asOwner = () => {
+    db.userId = 'user_a';
+  };
+
+  it('locks the owned finished session, mints the token, replaces the unread invite and notifies once', async () => {
+    asOwner();
+    const res = await call(body);
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toEqual({ sent: true });
+    const lookup = db.statements.find((s) => s.text.includes('where s.id = ?'))!;
+    expect(lookup.text).toContain("status = 'closed'");
+    expect(lookup.text).toMatch(/for update of s$/);
+    expect(lookup.values).toEqual(['session_1', 'user_a']);
+    const [coalesce] = sent('update expense_sessions');
+    expect(coalesce.text).toContain('coalesce(invite_token');
+    const [del] = sent('delete from notifications');
+    expect(del.values).toEqual(['user_f', 'session_1']);
+    const notes = sent('insert into notifications');
+    expect(notes).toHaveLength(1);
+    expect(notes[0].values[1]).toBe('user_f');
+    expect(notes[0].values[2]).toBe('session_invite');
+    expect(JSON.parse(notes[0].values[5] as string)).toMatchObject({ member: 'Ben' });
+    // The delete comes before the insert, so a re-send replaces rather than adds.
+    expect(order().indexOf('delete from notifications')).toBeLessThan(
+      order().indexOf('insert into notifications'),
+    );
+    expect(sent('commit')).toHaveLength(1);
+  });
+
+  it('keeps the stored token, so an earlier link and the sent one are the same', async () => {
+    asOwner();
+    db.existingToken = TOKEN;
+    await call(body);
+    const note = sent('insert into notifications')[0];
+    expect(JSON.parse(note.values[5] as string).token).toBe(TOKEN);
+  });
+
+  it('is a 404 for a session that is not the caller\'s, a draft or gone', async () => {
+    asOwner();
+    db.lookup = null;
+    const res = await call(body);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toEqual({ error: 'No such session.' });
+    expect(sent('insert into notifications')).toHaveLength(0);
+  });
+
+  it('is a 404 not_friend when the friendship is not accepted, or is gone after a removal', async () => {
+    asOwner();
+    db.friend = null;
+    const res = await call(body);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toMatchObject({ code: 'not_friend' });
+    expect(sent('insert into notifications')).toHaveLength(0);
+    expect(sent('rollback')).toHaveLength(1);
+  });
+
+  it('refuses when every line is paid', async () => {
+    asOwner();
+    db.paymentRows = PAYMENT_ROWS;
+    const res = await call(body);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: 'all_paid' });
+  });
+
+  it('refuses when the friend has already joined', async () => {
+    asOwner();
+    db.joiners = [{ user_id: 'user_f', member: 'Carla' }];
+    const res = await call(body);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: 'already_joined' });
+  });
+
+  it('refuses a taken member, with the participants so "As" can refresh', async () => {
+    asOwner();
+    db.joiners = [{ user_id: 'user_x', member: 'Ben' }];
+    const res = await call(body);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: 'taken' });
+    expect((res.body as { participants: unknown[] }).participants).toHaveLength(1);
+    expect(sent('insert into notifications')).toHaveLength(0);
+  });
+
+  it("refuses the organizer's own member and a name that is not on the session", async () => {
+    asOwner();
+    expect((await call({ ...body, member: 'Ana' })).body).toMatchObject({ code: 'taken' });
+    expect((await call({ ...body, member: 'Zed' })).body).toMatchObject({ code: 'taken' });
+  });
+
+  it('reads no payment details and returns no account id', async () => {
+    asOwner();
+    const res = await call(body);
+    expect(JSON.stringify(res.body)).not.toContain('user_');
+    expect(db.statements.some((s) => s.text.includes('pay_methods'))).toBe(false);
   });
 });
 
