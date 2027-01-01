@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   carriesDueDate,
+  carriesPayMethods,
   finishDueDate,
+  finishPayTo,
   isPracticeSessionId,
   parseClaimDecision,
   parseClaimIdQuery,
   parseClaimsInput,
+  parseContactIdQuery,
+  parseContactsInput,
+  parsePayMethodsUpdate,
+  parseFriendsInput,
   parseInviteInput,
   parseCheckFlag,
   parseJoinedFlag,
@@ -276,6 +282,65 @@ describe('parseInviteInput', () => {
   });
 });
 
+describe('parseInviteInput send form', () => {
+  it('reads a session, a friendship and a member', () => {
+    expect(
+      parseInviteInput({ sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' }),
+    ).toEqual({ kind: 'send', sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' });
+  });
+
+  it('refuses a missing or odd part, and a mix with the other forms', () => {
+    const ok = { sessionId: 'session_1', friendId: 'fr_abc123', member: 'Ben' };
+    expect(parseInviteInput({ ...ok, member: undefined })).toBeNull();
+    expect(parseInviteInput({ ...ok, sessionId: undefined })).toBeNull();
+    expect(parseInviteInput({ ...ok, friendId: 'abc123' })).toBeNull();
+    expect(parseInviteInput({ ...ok, friendId: 'fr_a b' })).toBeNull();
+    expect(parseInviteInput({ ...ok, token: 'abcdefghijklmnopqrstuv' })).toBeNull();
+    expect(parseInviteInput({ ...ok, reset: true })).toBeNull();
+    expect(parseInviteInput({ ...ok, member: '' })).toBeNull();
+  });
+});
+
+describe('parseFriendsInput', () => {
+  const token = 'abcdefghijklmnopqrstuv';
+
+  it('reads each shape', () => {
+    expect(parseFriendsInput({ action: 'request', ref: 'eyJzIjoiMSJ9' })).toEqual({
+      action: 'request',
+      ref: 'eyJzIjoiMSJ9',
+    });
+    expect(parseFriendsInput({ action: 'request', token })).toEqual({ action: 'request', token });
+    for (const action of ['accept', 'decline', 'remove'] as const) {
+      expect(parseFriendsInput({ action, id: 'fr_abc123' })).toEqual({ action, id: 'fr_abc123' });
+    }
+    expect(parseFriendsInput({ action: 'link' })).toEqual({ action: 'link', reset: false });
+    expect(parseFriendsInput({ action: 'link', reset: true })).toEqual({
+      action: 'link',
+      reset: true,
+    });
+    expect(parseFriendsInput({ action: 'preview', token })).toEqual({ action: 'preview', token });
+  });
+
+  it('refuses extra keys, both a ref and a token, and a bad id, ref or token', () => {
+    expect(parseFriendsInput({ action: 'request', ref: 'abc', token })).toBeNull();
+    expect(parseFriendsInput({ action: 'request' })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', ref: 'a b' })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', ref: 'a'.repeat(513) })).toBeNull();
+    expect(parseFriendsInput({ action: 'request', token: 'short' })).toBeNull();
+    expect(parseFriendsInput({ action: 'accept', id: 'fr_abc', extra: 1 })).toBeNull();
+    expect(parseFriendsInput({ action: 'accept', id: 'abc' })).toBeNull();
+    expect(parseFriendsInput({ action: 'remove', id: 'fr_' })).toBeNull();
+    expect(parseFriendsInput({ action: 'link', reset: 'yes' })).toBeNull();
+    expect(parseFriendsInput({ action: 'link', other: 1 })).toBeNull();
+    expect(parseFriendsInput({ action: 'preview', token: 'short' })).toBeNull();
+    expect(parseFriendsInput({ action: 'preview', token, id: 'fr_a' })).toBeNull();
+    expect(parseFriendsInput({ action: 'nope' })).toBeNull();
+    expect(parseFriendsInput({})).toBeNull();
+    expect(parseFriendsInput(null)).toBeNull();
+    expect(parseFriendsInput([token])).toBeNull();
+  });
+});
+
 describe('parseParticipantQuery', () => {
   it('needs both a session and a member', () => {
     expect(parseParticipantQuery('session_1', 'Ben')).toEqual({
@@ -398,5 +463,134 @@ describe('the due date on a write', () => {
     expect(finishDueDate('2026-02-30', now)).toBeNull();
     expect(finishDueDate(undefined, now)).toBeNull();
     expect(finishDueDate(null, now)).toBeNull();
+  });
+});
+
+const wallet = {
+  id: 'pm_1',
+  type: 'ewallet',
+  provider: 'gcash',
+  accountName: 'Dino',
+  mobile: '0917 123 4567',
+};
+
+describe('finishPayTo (BR-PD6, AC-F1.36a)', () => {
+  const purchase = (id: string, payor: string, total: number, owners: string[]) => ({
+    id,
+    date: '2026-11-01',
+    payorMode: 'single' as const,
+    payors: [{ member: payor, amount: 0 }],
+    items: [{ id: `itm_${id}`, mode: 'equal' as const, name: 'Item', totalPrice: total, owners }],
+    createdAt: '2026-11-01T02:00:00.000Z',
+  });
+  const session = {
+    members: ['Ana', 'Ben', 'Carla'],
+    records: [
+      purchase('r1', 'Ben', 200, ['Ana', 'Ben']),
+      purchase('r2', 'Carla', 600, ['Ben', 'Carla']),
+    ],
+  };
+  const entry = (member: string) => ({ member, methods: [{ ...wallet, mobile: '09171234567' }] });
+
+  it('keeps the creditors of a line, even one with a negative net balance, and drops the rest', () => {
+    expect(finishPayTo([entry('Ana'), entry('Carla'), entry('Ben')], session)).toEqual([
+      entry('Ben'),
+      entry('Carla'),
+    ]);
+  });
+
+  it('is null when no receiver is left', () => {
+    expect(finishPayTo([entry('Ana')], session)).toBeNull();
+    expect(finishPayTo(undefined, session)).toBeNull();
+  });
+});
+
+describe('parsePayMethodsUpdate', () => {
+  it('normalises a valid body', () => {
+    expect(parsePayMethodsUpdate({ payMethods: [wallet] })).toEqual({
+      ok: true,
+      payMethods: [{ ...wallet, mobile: '09171234567' }],
+    });
+    expect(parsePayMethodsUpdate({ payMethods: [] })).toEqual({ ok: true, payMethods: [] });
+  });
+
+  it('is null for a body with another key, or not an object', () => {
+    expect(parsePayMethodsUpdate({ payMethods: [], displayName: 'x' })).toBeNull();
+    expect(parsePayMethodsUpdate([])).toBeNull();
+  });
+
+  it('refuses 4 methods, repeated ids and bad methods as invalid_method', () => {
+    const four = [1, 2, 3, 4].map((n) => ({ ...wallet, id: `pm_${n}` }));
+    for (const payMethods of [four, [wallet, wallet], [{ ...wallet, mobile: 'x' }], undefined]) {
+      expect(parsePayMethodsUpdate({ payMethods })).toEqual({ ok: false, code: 'invalid_method' });
+    }
+  });
+
+  it('refuses a QR that is not a payment as invalid_qr', () => {
+    const qr = { id: 'pm_q', type: 'qr', label: 'L', accountName: 'A', qr: 'hello' };
+    expect(parsePayMethodsUpdate({ payMethods: [qr] })).toEqual({ ok: false, code: 'invalid_qr' });
+  });
+
+  it('knows a payMethods body by its key', () => {
+    expect(carriesPayMethods({ payMethods: null })).toBe(true);
+    expect(carriesPayMethods({ displayName: 'x' })).toBe(false);
+    expect(carriesPayMethods(null)).toBe(false);
+  });
+});
+
+describe('parseContactsInput', () => {
+  const contact = (over: Record<string, unknown> = {}) => ({
+    id: 'ct_1',
+    name: 'dino',
+    nicknames: ['Dindin'],
+    methods: [wallet],
+    ...over,
+  });
+
+  it('tidies the name, cleans the other names and normalises the methods', () => {
+    expect(
+      parseContactsInput({ contacts: [contact({ nicknames: ['dino', 'dindin', ''] })] }),
+    ).toEqual({
+      ok: true,
+      contacts: [
+        {
+          id: 'ct_1',
+          name: 'Dino',
+          nicknames: ['Dindin'],
+          methods: [{ ...wallet, mobile: '09171234567' }],
+        },
+      ],
+    });
+  });
+
+  it.each([
+    ['no entries', { contacts: [] }],
+    ['not an array', { contacts: 'x' }],
+    [
+      '51 entries',
+      { contacts: Array.from({ length: 51 }, (_, i) => contact({ id: `ct_${i}`, name: `N${i}` })) },
+    ],
+    ['a bad id', { contacts: [contact({ id: 'x1' })] }],
+    ['a blank name', { contacts: [contact({ name: '  ' })] }],
+    ['four other names', { contacts: [contact({ nicknames: ['A', 'B', 'C', 'D'] })] }],
+    ['a repeated id', { contacts: [contact(), contact({ name: 'Other' })] }],
+    ['a repeated name', { contacts: [contact(), contact({ id: 'ct_2', name: 'DINO' })] }],
+  ])('is malformed for %s', (_, raw) => {
+    expect(parseContactsInput(raw)).toEqual({ ok: false, code: 'malformed' });
+  });
+
+  it('names a method failure', () => {
+    expect(
+      parseContactsInput({ contacts: [contact({ methods: [{ ...wallet, mobile: '1' }] })] }),
+    ).toEqual({
+      ok: false,
+      code: 'invalid_method',
+    });
+  });
+
+  it('reads a contact id query', () => {
+    expect(parseContactIdQuery('ct_abc')).toBe('ct_abc');
+    expect(parseContactIdQuery('abc')).toBeNull();
+    expect(parseContactIdQuery(['ct_abc'])).toBeNull();
   });
 });

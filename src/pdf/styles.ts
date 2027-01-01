@@ -126,6 +126,30 @@ export const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  /* ------------------------------ how to pay ------------------------------ */
+  payIntro: { fontSize: 9, color: palette.text2, marginBottom: 8 },
+  payBlock: {
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 4,
+    padding: 10,
+    marginBottom: 8,
+  },
+  payName: { fontSize: 11, fontWeight: 700, color: palette.accent },
+  payMethod: { flexDirection: 'row', alignItems: 'center', marginTop: 6 },
+  payMethodLabel: { fontSize: 9, fontWeight: 700, color: palette.text },
+  payPreferred: {
+    fontSize: 7,
+    color: palette.accent,
+    backgroundColor: palette.accentBg,
+    borderRadius: 3,
+    paddingVertical: 1,
+    paddingHorizontal: 4,
+    marginLeft: 6,
+  },
+  payDetail: { fontSize: 9, color: palette.text2, marginTop: 2 },
+  payNumber: { fontFamily: 'DM Mono', fontSize: 9.5, color: palette.text, marginTop: 2 },
+
   /* --------------------------- net balances ------------------------------ */
   // Centred so a short row, or a wrapped last one, sits in the middle of the page rather than hugging the left.
   netGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' },

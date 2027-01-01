@@ -11,6 +11,7 @@ import {
   peekJoin,
   readJoinParam,
   stashJoin,
+  tokenAfterParam,
   withoutJoinParam,
   type JoinStorage,
 } from './joinLink';
@@ -163,7 +164,9 @@ describe('App.tsx and the join flow', () => {
 
   it("clears only a stashed flow's link", () => {
     expect(count('stashed: true')).toBe(1);
-    expect(count('stashed: false')).toBe(1);
+    // The paste dialog, a "Session sent to you" notification and Add friend's invite link all start
+    // a flow with no stash.
+    expect(count('stashed: false')).toBe(3);
   });
 
   it('draws one keyed flow in both the loading and the main return', () => {
@@ -230,5 +233,16 @@ describe('inviteTokenFrom', () => {
   it('refuses a bare token with a full stop and join= with no ? or & (A7 as written)', () => {
     expect(inviteTokenFrom(`${T}.`)).toBeNull();
     expect(inviteTokenFrom(`join=${T}`)).toBeNull();
+  });
+});
+
+describe('tokenAfterParam', () => {
+  const T = 'abcdefghijklmnopqrstuv';
+
+  it('reads the named parameter only', () => {
+    expect(tokenAfterParam(`https://x/?join=${T}`, 'join')).toBe(T);
+    expect(tokenAfterParam(`https://x/?friend=${T}`, 'friend')).toBe(T);
+    expect(tokenAfterParam(`https://x/?friend=${T}`, 'join')).toBeNull();
+    expect(tokenAfterParam(`https://x/?join=${T}`, 'friend')).toBeNull();
   });
 });

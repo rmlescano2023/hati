@@ -12,6 +12,7 @@ import {
   settlePayments,
 } from '../lib/collection';
 import { createId } from '../lib/id';
+import { unreadCount } from '../lib/unreadCount';
 import {
   DELETED_ELSEWHERE,
   ALREADY_SETTLED,
@@ -441,22 +442,28 @@ export function useServerSessions(): SessionsBackend {
 
     (async () => {
       if (!quiet) setLoading(true);
+      // Taken before the request, so a count that left the server before a later read can be told
+      // from one that left after it.
+      const sentAt = Date.now();
       loadRunning.current = true;
       lastLoadAt.current = Date.now();
       settledDuringLoad.current.clear();
       loadGuard.begin();
       try {
         // The deadline covers the body too, so a late result is never applied.
-        const { body, state } = await withDeadline(WRITE_TIMEOUT_MS, async (signal) => {
+        const { body, state, unread } = await withDeadline(WRITE_TIMEOUT_MS, async (signal) => {
           const res = await authedFetch(LOAD_ENDPOINT, { method: 'GET' }, signal);
           if (!res.ok) throw new FriendlyError(failedMessage('load your data', res.status));
           return {
             body: (await readJson(res)) as Session[],
             // What this load saw, for the check to compare with. An older server sends none.
             state: res.headers.get('X-Hati-State'),
+            // The bell's count. An older server sends none, which is ignored.
+            unread: res.headers.get('X-Hati-Unread'),
           };
         });
         if (cancelled) return;
+        if (unread !== null) unreadCount.fromServer(Number(unread), sentAt);
         loadedState.current = state;
         // A load never overrides a write the server hasn't confirmed, so
         // "Try again" during a save, create or delete doesn't undo it on screen.
@@ -546,11 +553,14 @@ export function useServerSessions(): SessionsBackend {
     checking.current = true;
     try {
       const sentFor = loadedState.current;
-      const { state } = await withDeadline(WRITE_TIMEOUT_MS, async (signal) => {
+      const sentAt = Date.now();
+      const { state, unread } = await withDeadline(WRITE_TIMEOUT_MS, async (signal) => {
         const res = await authedFetch(`${LOAD_ENDPOINT}&check=1`, { method: 'GET' }, signal);
         if (!res.ok) throw new Error('The check failed.');
-        return (await res.json()) as { state?: unknown };
+        return (await res.json()) as { state?: unknown; unread?: unknown };
       });
+      // The count is kept apart from the state, so a new notification never reloads the sessions.
+      if (typeof unread === 'number') unreadCount.fromServer(unread, sentAt);
       // A load that landed while the check was out has already brought the newer state.
       if (
         typeof state === 'string' &&

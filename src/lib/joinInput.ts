@@ -25,3 +25,10 @@ export const JOIN_INPUT_MESSAGES: Record<JoinInputMessage, string> = {
   readerFailed: "Couldn't load the QR reader. Check your connection and try again.",
   reading: 'Reading the QR…',
 };
+
+/** The Add friend dialog's texts: the picture messages are the Join dialog's, word for word (A19). */
+export const ADD_FRIEND_MESSAGES: Record<JoinInputMessage, string> = {
+  ...JOIN_INPUT_MESSAGES,
+  notInviteLink: "That isn't a Hati add-me link. Paste the whole link, or upload the QR code.",
+  notInviteQr: "That QR code isn't a Hati add-me link.",
+};

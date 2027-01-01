@@ -9,6 +9,7 @@ import { COLLECTION_STEPS } from './collectionSteps';
 import { PRACTICE_BEACH_ID, collectionScenes, type CollectionSceneId } from './collectionScenes';
 import { PracticeScene } from './PracticeExpenses';
 import { PracticeCollectionScene } from './PracticeCollection';
+import { BellButton } from '../../notifications/NotificationBell';
 import { parsePaymentsInput } from '../../../../api/_validate';
 import { PracticeProfileProvider, useProfile } from '../../../context/ProfileContext';
 import { billAmounts, billMatches, billMembers, equalSplitOf } from '../../../lib/bill';
@@ -22,6 +23,8 @@ import {
   linesFromItem,
   readBillDraft,
 } from '../../../lib/orderLines';
+import { parsePayTo } from '../../../lib/payMethods';
+import { receiversOf } from '../../../lib/payees';
 import { isPracticeId } from '../../../lib/practiceId';
 import { buildRecords, contributionsMatch, type StagedItem } from '../../../lib/staging';
 import { parseSession } from '../../../lib/storage';
@@ -207,14 +210,25 @@ describe('the Collection guide steps (AC-TG7.2)', () => {
   const kScenes = collectionScenes(new Date(2026, 10, 17, 9, 0));
   const kIds = Object.keys(kScenes) as CollectionSceneId[];
 
-  it('has the 7 steps in the approved order', () => {
-    expect(COLLECTION_STEPS).toHaveLength(7);
+  it('has the 9 steps in the approved order (AC-X5)', () => {
+    expect(COLLECTION_STEPS).toHaveLength(9);
     expect(COLLECTION_STEPS.map((s) => s.target).join(', ')).toBe(
-      'collection-totals, collection-unsettled, collection-outstanding, collection-owed, collection-owed, collection-mark-all, collection-done',
+      'collection-totals, collection-unsettled, collection-outstanding, collection-owed, collection-owed, collection-you-owe, notifications-bell, collection-mark-all, collection-done',
     );
+    expect(COLLECTION_STEPS.map((s) => s.title)).toEqual([
+      'Who owes what',
+      'Which one is you?',
+      'Money still to collect',
+      'Record a payment',
+      'Fix a mistake',
+      'How to pay',
+      'Notifications',
+      'Everyone paid at once?',
+      'All done',
+    ]);
     expect(COLLECTION_STEPS.map((s) => s.place)).toEqual([
       ...Array(3).fill('K1'),
-      ...Array(3).fill('K2'),
+      ...Array(5).fill('K2'),
       'K3',
     ]);
   });
@@ -229,6 +243,34 @@ describe('the Collection guide steps (AC-TG7.2)', () => {
 
   it('names a scene that exists on every step', () => {
     for (const step of COLLECTION_STEPS) expect(kIds).toContain(step.place);
+  });
+});
+
+describe("the guide's practice payment details (AC-X2, AC-X4)", () => {
+  const kScenes = collectionScenes(new Date(2026, 10, 17, 9, 0));
+  const sessionsOf = (id: CollectionSceneId) => kScenes[id].sessions;
+
+  it("makes Ana and Dino Beach trip's two receivers", () => {
+    const beach = kScenes.K2.sessions.find((x) => x.id === PRACTICE_BEACH_ID)!;
+    expect(receiversOf(beach)).toEqual(['Ana', 'Dino']);
+    expect((beach.payTo ?? []).map((p) => p.member)).toEqual(['Ana', 'Dino']);
+  });
+
+  it.each(['K1', 'K2', 'K3'] as const)(
+    '%s keeps Beach trip details valid and free of any QR',
+    (id) => {
+      const beach = sessionsOf(id).find((x) => x.id === PRACTICE_BEACH_ID)!;
+      expect(parsePayTo(beach.payTo)).toEqual(beach.payTo);
+      expect(JSON.stringify(beach.payTo)).not.toContain('"qr"');
+    },
+  );
+
+  it('gives Movie night and Karaoke night none, as a session finished before 0.14.0 has none', () => {
+    for (const id of ['K1', 'K2', 'K3'] as const) {
+      for (const x of sessionsOf(id).filter((s) => s.id !== PRACTICE_BEACH_ID)) {
+        expect(x.payTo ?? null).toBeNull();
+      }
+    }
   });
 });
 
@@ -363,11 +405,34 @@ describe('each Collection scene shows its targets (AC-TG7.1, BR-TG14)', () => {
     ).replace(/&#x27;/g, "'");
   const count = (text: string, part: string) => text.split(part).length - 1;
 
+  /** Targets in the app's own header, which the practice keeps; checked with `BellButton` below. */
+  const HEADER_TARGETS = new Set(['notifications-bell']);
+
   it.each(kIds)('%s has each of its step targets exactly once', (id) => {
     const markup = html(id);
     for (const step of COLLECTION_STEPS.filter((s) => s.place === id)) {
+      if (HEADER_TARGETS.has(step.target)) continue;
       expect(count(markup, `data-tour="${step.target}"`), step.target).toBe(1);
     }
+  });
+
+  it('the bell carries notifications-bell exactly once', () => {
+    const markup = renderToStaticMarkup(
+      createElement(BellButton, {
+        count: 0,
+        inert: true,
+        expanded: false,
+        onClick: noop,
+        id: 'notifications-bell',
+      }),
+    );
+    expect(count(markup, 'data-tour="notifications-bell"')).toBe(1);
+  });
+
+  it('K2 shows the You owe group once, with How to pay on the line to Dino (AC-X2)', () => {
+    const markup = html('K2');
+    expect(count(markup, 'data-tour="collection-you-owe"')).toBe(1);
+    expect(markup).toContain('How to pay');
   });
 
   it('K1 reads the strip and both sections', () => {

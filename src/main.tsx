@@ -12,6 +12,7 @@ import { ProfileProvider } from './context/ProfileContext';
 import { SignedOutScreen } from './components/layout/SignedOutScreen';
 import { ConfigError } from './components/layout/ConfigError';
 import { browserStorage, readJoinParam, stashJoin, withoutJoinParam } from './lib/joinLink';
+import { readFriendParam, stashFriend, withoutFriendParam } from './lib/friendLink';
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
@@ -21,6 +22,14 @@ const joinRaw = readJoinParam(window.location.search);
 if (joinRaw !== null) {
   stashJoin(browserStorage(), joinRaw, Date.now());
   window.history.replaceState(window.history.state, '', withoutJoinParam(window.location.href));
+}
+
+// An add-me link is handled the same way, but an invite link in the same visit wins: the add-me
+// link is dropped, and its owner can open it again (AC-F4.21).
+const friendRaw = readFriendParam(window.location.search);
+if (friendRaw !== null) {
+  if (joinRaw === null) stashFriend(browserStorage(), friendRaw, Date.now());
+  window.history.replaceState(window.history.state, '', withoutFriendParam(window.location.href));
 }
 
 createRoot(document.getElementById('root')!).render(
