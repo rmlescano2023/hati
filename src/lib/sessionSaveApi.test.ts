@@ -288,6 +288,106 @@ describe('PUT /api/sessions/:id and the due date', () => {
   });
 });
 
+describe('PUT /api/sessions/:id and the payment details (BR-PD3, BR-PD5, AC-F1.36)', () => {
+  const closing = { ...SESSION, status: 'closed', closedAt: '2026-11-02T00:00:00.000Z' };
+  const wallet = (id: string) => ({
+    id,
+    type: 'ewallet',
+    provider: 'gcash',
+    accountName: 'Ana',
+    mobile: '09171234567',
+  });
+  const storedPayTo = () => {
+    const [update] = sent('update expense_sessions');
+    expect(update.text).toContain('pay_to = ?::jsonb');
+    const json = update.values.find((v) => typeof v === 'string' && v.includes('"member"'));
+    return json === undefined ? null : JSON.parse(json as string);
+  };
+
+  it('stores only receivers, with only valid methods, when a draft is finished', async () => {
+    db.stored = DRAFT;
+    // Ben owes Ana, so only Ana is a receiver; Ben's entry and Ana's bad method are dropped.
+    const res = await put({
+      ...closing,
+      payTo: [
+        { member: 'Ben', methods: [wallet('pm_b')] },
+        { member: 'Ana', methods: [wallet('pm_a'), { id: 'pm_x', type: 'bank' }] },
+      ],
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(storedPayTo()).toEqual([{ member: 'Ana', methods: [wallet('pm_a')] }]);
+  });
+
+  it('keeps a receiver who owes more overall (AC-F1.36a)', async () => {
+    db.stored = DRAFT;
+    const body = {
+      ...closing,
+      members: ['Ana', 'Ben', 'Carla'],
+      records: [
+        {
+          id: 'r1',
+          date: '2026-11-01',
+          payorMode: 'single',
+          payors: [{ member: 'Ben', amount: 0 }],
+          items: [{ id: 'i1', mode: 'equal', name: 'A', totalPrice: 200, owners: ['Ana', 'Ben'] }],
+          createdAt: '2026-11-01T01:00:00.000Z',
+        },
+        {
+          id: 'r2',
+          date: '2026-11-01',
+          payorMode: 'single',
+          payors: [{ member: 'Carla', amount: 0 }],
+          items: [
+            { id: 'i2', mode: 'equal', name: 'B', totalPrice: 600, owners: ['Ben', 'Carla'] },
+          ],
+          createdAt: '2026-11-01T02:00:00.000Z',
+        },
+      ],
+      payTo: [
+        { member: 'Ana', methods: [wallet('pm_a')] },
+        { member: 'Ben', methods: [wallet('pm_b')] },
+        { member: 'Carla', methods: [wallet('pm_c')] },
+      ],
+    };
+    await put(body);
+
+    expect(storedPayTo()?.map((e: { member: string }) => e.member)).toEqual(['Ben', 'Carla']);
+  });
+
+  it('writes null, and still finishes, when nothing valid is left or none is sent', async () => {
+    for (const payTo of [undefined, 'junk', [{ member: 'Ana', methods: [{ nope: 1 }] }]]) {
+      db.statements = [];
+      db.stored = DRAFT;
+      const res = await put({ ...closing, payTo });
+
+      expect(res.statusCode).toBe(200);
+      const [update] = sent('update expense_sessions');
+      expect(update.text).toContain('pay_to = ?::jsonb');
+      expect(update.values.some((v) => typeof v === 'string' && v.includes('"member"'))).toBe(
+        false,
+      );
+      expect(sent('commit')).toHaveLength(1);
+    }
+  });
+
+  it('writes null for a draft that is saved as a draft', async () => {
+    db.stored = DRAFT;
+    await put({ ...SESSION, payTo: [{ member: 'Ana', methods: [wallet('pm_a')] }] });
+
+    expect(storedPayTo()).toBeNull();
+  });
+
+  it('never mentions pay_to for a stored finished session, whatever the body says', async () => {
+    db.stored = CLOSED;
+    await put({ ...closing, payTo: [{ member: 'Ana', methods: [wallet('pm_a')] }] });
+
+    const [update] = sent('update expense_sessions');
+    expect(update.text).not.toContain('pay_to');
+    expect(JSON.stringify(update.values)).not.toContain('pm_a');
+  });
+});
+
 describe('PATCH /api/sessions/:id never changes the due date', () => {
   const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
   const GUARD = { error: "A due date can't be changed after Finish.", code: 'due_date_final' };

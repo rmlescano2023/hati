@@ -1,6 +1,7 @@
 import { Document, Link, Page, Path, Svg, Text, View } from '@react-pdf/renderer';
 import { styles, palette } from './styles';
 import { SettlementSection, NetBalancesSection } from './SettlementSection';
+import { HowToPaySection } from './HowToPaySection';
 import { TransactionTable } from './TransactionTable';
 import { breakdownPage, computeColumnWidths, fitMonoFontSize } from './layout';
 import {
@@ -23,7 +24,7 @@ import {
 import { EPSILON } from '../lib/money';
 import { encodeQr, qrPath } from '../lib/qr';
 import { PDF_HEADING_WORD_MAX, breakLongWords, printableSessionName } from '../lib/soaName';
-import type { OwedMatrix, PurchaseRecord } from '../types';
+import type { OwedMatrix, PayTo, PurchaseRecord } from '../types';
 
 export type SoaProps = {
   members: string[];
@@ -34,6 +35,8 @@ export type SoaProps = {
   inviteUrl?: string;
   /** The payment due date, `YYYY-MM-DD`, printed under the grand total; null or absent for none. */
   dueDate?: string | null;
+  /** The receivers' payment details fixed at Finish; null or absent prints no "How to pay". */
+  payTo?: PayTo | null;
 };
 
 function DocHeader({
@@ -181,7 +184,7 @@ function Footer() {
   );
 }
 
-export function SoaDocument({ members, records, name, inviteUrl, dueDate }: SoaProps) {
+export function SoaDocument({ members, records, name, inviteUrl, dueDate, payTo }: SoaProps) {
   const sortedMembers = sortNames(members);
   const groups = groupRecordsForBreakdown(records, sortedMembers, 'asc');
   const raw = getRawOwedMatrix(records, sortedMembers);
@@ -223,6 +226,7 @@ export function SoaDocument({ members, records, name, inviteUrl, dueDate }: SoaP
         {inviteUrl !== undefined && <InviteBlock url={inviteUrl} />}
         <SettlementSection settlements={settlements} />
         <NetBalancesSection balances={balances} />
+        {payTo && payTo.length > 0 && <HowToPaySection payTo={payTo} />}
         <Footer />
       </Page>
 

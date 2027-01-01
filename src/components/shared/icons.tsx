@@ -79,6 +79,17 @@ export function ProfileIcon(props: Props) {
   );
 }
 
+export function FriendsIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <circle cx="9" cy="8.5" r="3" />
+      <path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" />
+      <path d="M15.5 5.7a3 3 0 0 1 0 5.6" />
+      <path d="M17 14.4a5.5 5.5 0 0 1 3.5 5.1" />
+    </Icon>
+  );
+}
+
 export function ExpensesIcon(props: Props) {
   return (
     <Icon {...props}>
@@ -129,6 +140,15 @@ export function TutorialsIcon(props: Props) {
     <Icon {...props}>
       <path d="M12 6.5C10.5 5.3 8.5 4.75 4 5v13c4.5-.25 6.5.3 8 1.5 1.5-1.2 3.5-1.75 8-1.5V5c-4.5-.25-6.5.3-8 1.5z" />
       <path d="M12 6.5v13" />
+    </Icon>
+  );
+}
+
+export function BellIcon(props: Props) {
+  return (
+    <Icon {...props}>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16Z" />
+      <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
     </Icon>
   );
 }

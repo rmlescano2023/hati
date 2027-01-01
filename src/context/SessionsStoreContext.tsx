@@ -18,6 +18,7 @@ import type {
   NewClaim,
   NewPayment,
   NewPurchaseRecord,
+  PayTo,
   PurchaseItem,
   PurchaseRecord,
   Session,
@@ -36,15 +37,17 @@ type SessionsStoreValue = {
   renameSession: (sessionId: string, rawName: string) => void;
   /**
    * Finishes a draft. `me` is who the user said they are in it, or null for no
-   * pick, and `dueDate` the day the organizer chose to be paid by, or null for
-   * none; both travel in the same save as the finish, so neither lands without
-   * the other. `onSettled` hears true once the server accepts that save, or
+   * pick, `dueDate` the day the organizer chose to be paid by, or null for
+   * none, and `payTo` the receivers' payment details, or null for none; all
+   * travel in the same save as the finish, so none lands without the others.
+   * `onSettled` hears true once the server accepts that save, or
    * false when it fails or there was nothing to finish; see `useServerSessions`.
    */
   closeSession: (
     sessionId: string,
     me: string | null,
     dueDate: string | null,
+    payTo: PayTo | null,
     onSettled?: (saved: boolean) => void,
   ) => void;
   /** Sets who the user is in a finished session: a member, or `NOT_IN_SESSION`. */
@@ -291,6 +294,7 @@ function SessionsStoreCore({
       sessionId: string,
       me: string | null,
       dueDate: string | null,
+      payTo: PayTo | null,
       onSettled?: (saved: boolean) => void,
     ) => {
       updateSession(
@@ -304,6 +308,7 @@ function SessionsStoreCore({
                 closedAt: new Date().toISOString(),
                 me: me ?? session.me,
                 dueDate,
+                payTo,
                 // Finished by a Hati with Collection, in the same save that finishes it,
                 // so the mark can't be missing (Q1).
                 finishedWithCollection: true,

@@ -80,18 +80,20 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
     'New Collection.',
     'Payment due dates.',
   ];
+  const v4 = ['How to pay.', 'Notifications.', 'Friends.'];
   const inOrder = (markup: string, parts: string[]) => {
     const at = parts.map((p) => markup.indexOf(p));
     expect(at.every((i) => i > -1)).toBe(true);
     expect(at).toEqual([...at].sort((a, b) => a - b));
   };
 
-  it('lists all nine notes for an account that has seen nothing, under real headings (AC-WC1.1)', () => {
+  it('lists all twelve notes for an account that has seen nothing, under real headings (AC-WC1.1)', () => {
     const markup = render(0);
     inOrder(markup, [
       '>Latest</h3>',
-      ...v3,
+      ...v4,
       '>Earlier</h3>',
+      ...v3,
       'Receipts, item by item.',
       'Guides.',
       '<strong>Collection.</strong>',
@@ -102,27 +104,41 @@ describe('WhatsNewDialog (AC-WC1, AC-WC5)', () => {
 
   it('lists the notes after release 1 for an account that saw it (AC-WC1.2)', () => {
     const markup = render(1);
-    inOrder(markup, ['>Latest</h3>', ...v3, '>Earlier</h3>', 'Receipts, item by item.', 'Guides.']);
+    inOrder(markup, [
+      '>Latest</h3>',
+      ...v4,
+      '>Earlier</h3>',
+      ...v3,
+      'Receipts, item by item.',
+      'Guides.',
+    ]);
     expect(markup).not.toContain('<strong>Collection.</strong>');
     expect(markup).not.toContain('Your name.');
     inOrder(markup, ['Got it', 'Show me how']);
   });
 
-  it('shows the five current notes with no headings and one button for an account that saw 2 (AC-WC1.3, AC-WC5.5)', () => {
+  it('puts release 3 under Earlier for an account that saw 2, with one button (AC-WC1.3)', () => {
     const markup = render(2);
+    inOrder(markup, ['>Latest</h3>', ...v4, '>Earlier</h3>', ...v3]);
+    expect(markup).not.toContain('Receipts, item by item.');
+    expect(markup).toContain('Got it');
+    expect(markup).not.toContain('Show me how');
+  });
+
+  it('shows the three current notes with no headings and one button for an account that saw 3 (AC-X1, AC-WC5.5)', () => {
+    const markup = render(3);
     expect(markup).not.toContain('<h3');
     expect(markup).not.toContain('Latest');
     expect(markup).not.toContain('Earlier');
-    inOrder(markup, v3);
-    expect(markup).toContain(
-      "Collection now shows only what's still being paid; settled sessions are in History.",
-    );
+    inOrder(markup, v4);
+    expect(markup).toContain('The bell at the top tells you when someone says they');
+    expect(markup).not.toContain('Joined sessions.');
     expect(markup).toContain('Got it');
     expect(markup).not.toContain('Show me how');
   });
 
   it('adds no tab stop of its own; that appears only while the notes overflow', () => {
-    for (const seen of [0, 1, 2]) expect(render(seen)).not.toContain('tabindex');
+    for (const seen of [0, 1, 2, 3]) expect(render(seen)).not.toContain('tabindex');
   });
 
   it('scrolls only the message of a scrollable dialog, and leaves every other message alone (BR-WC9)', () => {

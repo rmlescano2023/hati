@@ -1,12 +1,13 @@
-/* A QR encoder for the invite link, written by hand so the app carries no dependency for it.
-   Byte mode at error-correction level M, versions 1 to 10, which is all an invite link ever needs.
+/* A QR encoder for invite links and QR Ph payment codes, written by hand so the app carries no
+   dependency for it. Byte mode at error-correction level M, versions 1 to 18: an invite link needs
+   at most version 10, and a QR Ph payload (up to 512 characters) needs up to version 18.
    Section numbers cite ISO/IEC 18004:2015. The tests compare whole matrices with a reference
    encoder's output (src/lib/qr.fixtures.ts), so a slip here shows up as a failing matrix. */
 
 /** A QR symbol, row by row from the top, left to right; true is a dark module. No quiet zone. */
 export type QrMatrix = boolean[][];
 
-/** Per version 1 to 10: [EC codewords per block, group-1 blocks, data codewords each, group-2 blocks, data codewords each] (Table 9, level M). */
+/** Per version 1 to 18: [EC codewords per block, group-1 blocks, data codewords each, group-2 blocks, data codewords each] (Table 9, level M). */
 const BLOCKS = [
   [10, 1, 16, 0, 0],
   [16, 1, 28, 0, 0],
@@ -18,9 +19,17 @@ const BLOCKS = [
   [22, 2, 38, 2, 39],
   [22, 3, 36, 2, 37],
   [26, 4, 43, 1, 44],
+  [30, 1, 50, 4, 51],
+  [22, 6, 36, 2, 37],
+  [22, 8, 37, 1, 38],
+  [24, 4, 40, 5, 41],
+  [24, 5, 41, 5, 42],
+  [28, 7, 45, 3, 46],
+  [28, 10, 46, 1, 47],
+  [26, 9, 43, 4, 44],
 ] as const;
 
-/** Alignment-pattern centre coordinates, versions 2 to 10 (Annex E); version 1 has none. */
+/** Alignment-pattern centre coordinates, versions 2 to 18 (Annex E); version 1 has none. */
 const ALIGNMENT = [
   [6, 18],
   [6, 22],
@@ -31,6 +40,14 @@ const ALIGNMENT = [
   [6, 24, 42],
   [6, 26, 46],
   [6, 28, 50],
+  [6, 30, 54],
+  [6, 32, 58],
+  [6, 34, 62],
+  [6, 26, 46, 66],
+  [6, 26, 48, 70],
+  [6, 26, 50, 74],
+  [6, 30, 54, 78],
+  [6, 30, 56, 82],
 ] as const;
 
 const dataCodewords = (version: number) => {
@@ -42,8 +59,8 @@ const dataCodewords = (version: number) => {
 const countBits = (version: number) => (version <= 9 ? 8 : 16);
 
 /**
- * Byte-mode capacity at level M for versions 1 to 10, derived from BLOCKS:
- * [14, 26, 42, 62, 84, 106, 122, 152, 180, 213].
+ * Byte-mode capacity at level M for versions 1 to 18, derived from BLOCKS:
+ * [14, 26, 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560].
  */
 export const QR_BYTE_CAPACITY: readonly number[] = BLOCKS.map((_, i) =>
   Math.floor((8 * dataCodewords(i + 1) - 4 - countBits(i + 1)) / 8),
@@ -353,7 +370,7 @@ function build(text: string) {
   const version = QR_BYTE_CAPACITY.findIndex((capacity) => bytes.length <= capacity) + 1;
   if (version === 0) {
     throw new RangeError(
-      `An invite QR holds at most ${QR_BYTE_CAPACITY[QR_BYTE_CAPACITY.length - 1]} bytes; this text is ${bytes.length}.`,
+      `A QR here holds at most ${QR_BYTE_CAPACITY[QR_BYTE_CAPACITY.length - 1]} bytes; this text is ${bytes.length}.`,
     );
   }
   const grid = functionPatterns(version);
@@ -373,9 +390,9 @@ export function maskPenalties(text: string): [number, number, number, number][] 
 
 /**
  * Encodes `text` as UTF-8 bytes in byte mode at error-correction level M, in the smallest version
- * from 1 to 10 that holds it. `mask` forces a mask pattern (0 to 7); the tests use it to compare
+ * from 1 to 18 that holds it. `mask` forces a mask pattern (0 to 7); the tests use it to compare
  * every mask with the reference encoder. Without it, the mask with the lowest penalty is chosen,
- * the lower number on a tie. Throws a RangeError past 213 bytes.
+ * the lower number on a tie. Throws a RangeError past 560 bytes.
  */
 export function encodeQr(text: string, mask?: number): QrMatrix {
   const { grid, version } = build(text);

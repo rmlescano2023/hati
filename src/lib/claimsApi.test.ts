@@ -27,6 +27,9 @@ const db = vi.hoisted(() => ({
   /** A payment with this id in this session. */
   paymentRow: [] as unknown[],
   claimedBy: [] as unknown[],
+  /** The session's owner row, for who is notified, and who has joined. */
+  owner: { user_id: 'user_a', me: 'Ana', display_name: 'Ana', nicknames: [] } as unknown,
+  joined: [] as unknown[],
   insertCount: 1,
   statements: [] as { text: string; values: unknown[] }[],
 }));
@@ -45,7 +48,7 @@ vi.mock('../../api/_shared.js', () => {
     else if (text.startsWith('select session_id from session_payments')) rows = db.paymentSession;
     else if (
       text.startsWith(
-        'select id, debtor, creditor, amount_cents, status, created_at from payment_claims',
+        'select id, debtor, creditor, amount_cents, status, created_at, claimed_by from payment_claims',
       )
     )
       rows = db.claimRow;
@@ -53,11 +56,17 @@ vi.mock('../../api/_shared.js', () => {
       rows = db.paymentRow;
     else if (text.startsWith('select creditor from session_payments')) rows = db.paymentRow;
     else if (text.startsWith('select claimed_by from payment_claims')) rows = db.claimedBy;
+    else if (text.startsWith('select s.user_id, s.me')) rows = [db.owner];
+    else if (text.startsWith('select user_id, member from session_participants')) rows = db.joined;
+    else if (text.startsWith('select name, created_at, closed_at from expense_sessions'))
+      rows = [{ name: 'Bali Trip', created_at: new Date('2026-11-01'), closed_at: null }];
+    else if (text.startsWith('select date::text')) rows = [{ date: '2026-11-01' }];
     if (text.startsWith('insert into session_payments')) rowCount = db.insertCount;
     return Promise.resolve({ rows, rowCount: rows.length || rowCount });
   };
   return {
     getUserId: async () => db.userId,
+    iso: (v: Date | string) => (v instanceof Date ? v.toISOString() : String(v)),
     lockSessionRole: async (_c: unknown, userId: string, sessionId: string) => {
       db.statements.push({ text: 'lockSessionRole', values: [userId, sessionId] });
       return db.access;
@@ -139,6 +148,10 @@ beforeEach(() => {
   db.ledger = { payments: [], claims: [] };
   db.session = {
     id: 'session_1',
+    name: 'Bali Trip',
+    status: 'closed',
+    closedAt: '2026-11-02T00:00:00.000Z',
+    createdAt: '2026-11-01T00:00:00.000Z',
     members: ['Ana', 'Ben', 'Carla'],
     records: [
       {
@@ -160,6 +173,8 @@ beforeEach(() => {
   db.claimRow = [];
   db.paymentRow = [];
   db.claimedBy = [];
+  db.owner = { user_id: 'user_a', me: 'Ana', display_name: 'Ana', nicknames: [] };
+  db.joined = [];
   db.insertCount = 1;
   db.statements = [];
 });
@@ -299,6 +314,7 @@ describe('PATCH /api/claims', () => {
     amount_cents: 20000,
     status: 'pending',
     created_at: new Date('2026-11-03T00:00:00.000Z'),
+    claimed_by: 'user_b',
     ...over,
   });
 
@@ -427,6 +443,7 @@ describe('PATCH /api/claims: who may decide, and what it reveals (review fix)', 
     amount_cents: 20000,
     status: 'pending',
     created_at: new Date('2026-11-03T00:00:00.000Z'),
+    claimed_by: 'user_b',
     ...over,
   });
   const CARLA: Access = { role: 'participant', member: 'Carla' };
@@ -524,5 +541,152 @@ describe('DELETE /api/claims', () => {
     const res = await call('GET', {});
     expect(res.statusCode).toBe(405);
     expect(res.headers.Allow).toBe('POST, PATCH, DELETE');
+  });
+});
+
+/** What a notification insert carries, parsed: the recipient, the type, the actor and its data. */
+const notes = () =>
+  sent('insert into notifications').map((n) => ({
+    to: n.values[1],
+    type: n.values[2],
+    actor: n.values[3],
+    session: n.values[4],
+    data: JSON.parse(n.values[5] as string),
+  }));
+
+describe('notifications written by claims (AC-F2.3, BR-NT2, BR-NT3, N3)', () => {
+  it('tells the organizer for the organizer own member, as "paid you", before the commit', async () => {
+    const res = await post([claim()]);
+    expect(res.statusCode).toBe(201);
+    expect(notes()).toEqual([
+      {
+        to: 'user_a',
+        type: 'claim_received',
+        actor: 'user_b',
+        session: 'session_1',
+        data: {
+          title: 'Bali Trip',
+          debtor: 'Ben',
+          creditor: 'Ana',
+          amountCents: 20000,
+          count: 1,
+          toYou: true,
+        },
+      },
+    ]);
+    const order = db.statements.map((s) => s.text.split(' ').slice(0, 3).join(' '));
+    expect(order.indexOf('insert into notifications')).toBeLessThan(order.lastIndexOf('commit'));
+  });
+
+  it('tells the creditor own account, as "paid you", when they have joined', async () => {
+    // Carla paid for Ben, and has joined as user_c.
+    db.session = {
+      ...(db.session as object),
+      records: [
+        {
+          id: 'r2',
+          date: '2026-11-01',
+          payorMode: 'single',
+          payors: [{ member: 'Carla', amount: 0 }],
+          items: [{ id: 'i2', mode: 'equal', name: 'Taxi', totalPrice: 500, owners: ['Carla', 'Ben'] }],
+          createdAt: '2026-11-01T01:00:00.000Z',
+        },
+      ],
+    };
+    db.joined = [{ user_id: 'user_c', member: 'Carla' }];
+    const res = await post([claim({ creditor: 'Carla', amountCents: 25000 })]);
+    expect(res.statusCode).toBe(201);
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0]).toMatchObject({
+      to: 'user_c',
+      data: { creditor: 'Carla', toYou: true, count: 1 },
+    });
+  });
+
+  it('tells the organizer, as "paid {creditor}", for a creditor with no account', async () => {
+    db.owner = { user_id: 'user_a', me: 'Zed', display_name: 'Zed', nicknames: [] };
+    await post([claim()]);
+    expect(notes()[0]).toMatchObject({ to: 'user_a', data: { creditor: 'Ana', toYou: false } });
+  });
+
+  it('makes one notification for a batch to one recipient, with the summed amount', async () => {
+    db.owner = { user_id: 'user_a', me: 'Zed', display_name: 'Zed', nicknames: [] };
+    db.session = {
+      ...(db.session as object),
+      records: [
+        ...((db.session as { records: unknown[] }).records),
+        {
+          id: 'r2',
+          date: '2026-11-01',
+          payorMode: 'single',
+          payors: [{ member: 'Carla', amount: 0 }],
+          items: [{ id: 'i2', mode: 'equal', name: 'Taxi', totalPrice: 500, owners: ['Carla', 'Ben'] }],
+          createdAt: '2026-11-01T01:00:00.000Z',
+        },
+      ],
+    };
+    const res = await post([
+      claim({ id: 'pay_c1', amountCents: 20000 }),
+      claim({ id: 'pay_c2', creditor: 'Carla', amountCents: 25000 }),
+    ]);
+    expect(res.statusCode).toBe(201);
+    expect(notes()).toHaveLength(1);
+    expect(notes()[0].data).toMatchObject({ count: 2, amountCents: 45000, creditor: 'Ana' });
+  });
+
+  it('sends nothing again for a fully retried request, and nothing on a 409', async () => {
+    db.ledger = { payments: [], claims: [ledgerClaim()] };
+    await post([claim()]);
+    expect(notes()).toHaveLength(0);
+    db.ledger = { payments: [], claims: [] };
+    db.claimIdHits = [{ id: 'pay_c1' }];
+    await post([claim()]);
+    expect(notes()).toHaveLength(0);
+  });
+
+  it('tells the person who claimed when the claim is confirmed, and when it is declined', async () => {
+    db.claimSession = [{ session_id: 'session_1' }];
+    db.claimRow = [
+      {
+        id: 'pay_c1',
+        debtor: 'Ben',
+        creditor: 'Ana',
+        amount_cents: 20000,
+        status: 'pending',
+        created_at: new Date('2026-11-03T00:00:00.000Z'),
+        claimed_by: 'user_b',
+      },
+    ];
+    as(ANA, 'user_a');
+    await call('PATCH', { body: { id: 'pay_c1', decision: 'confirm' } });
+    expect(notes()).toEqual([
+      expect.objectContaining({
+        to: 'user_b',
+        type: 'claim_confirmed',
+        actor: 'user_a',
+        data: { title: 'Bali Trip', creditor: 'Ana', amountCents: 20000 },
+      }),
+    ]);
+    db.statements = [];
+    await call('PATCH', { body: { id: 'pay_c1', decision: 'decline' } });
+    expect(notes()).toEqual([
+      expect.objectContaining({
+        to: 'user_b',
+        type: 'claim_declined',
+        data: { title: 'Bali Trip', creditor: 'Ana', amountCents: 20000 },
+      }),
+    ]);
+  });
+
+  it('sends nothing for the replayed confirm, a withdrawal or a refusal (AC-F2.23)', async () => {
+    db.claimSession = [{ session_id: 'session_1' }];
+    db.claimRow = [];
+    db.paymentRow = [{ id: 'pay_c1', creditor: 'Ana' }];
+    as(ANA, 'user_a');
+    await call('PATCH', { body: { id: 'pay_c1', decision: 'confirm' } });
+    db.claimedBy = [{ claimed_by: 'user_b' }];
+    as(BEN, 'user_b');
+    await call('DELETE', { query: { id: 'pay_c1' } });
+    expect(notes()).toHaveLength(0);
   });
 });

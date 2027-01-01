@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Button } from '../shared/Button';
 import { CloseIcon } from '../shared/icons';
 import { ModalDialog } from '../shared/ModalDialog';
+import { MethodList } from '../payments/MethodList';
 import { useProfile } from '../../context/ProfileContext';
 import { isKnownName } from '../../lib/collection';
 import { sortNames } from '../../lib/format';
@@ -60,7 +61,7 @@ export function ProfileDialog({ onClose }: Props) {
 }
 
 function ProfileForm({ onClose }: Props) {
-  const { displayName, nicknames, save } = useProfile();
+  const { displayName, nicknames, payMethods, save, savePayMethods } = useProfile();
   const [name, setName] = useState(displayName ?? '');
   const [others, setOthers] = useState(nicknames);
   const [adding, setAdding] = useState(false);
@@ -68,9 +69,12 @@ function ProfileForm({ onClose }: Props) {
   const [duplicate, setDuplicate] = useState(false);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [methods, setMethods] = useState(payMethods);
+  const [methodsFailed, setMethodsFailed] = useState(false);
   const inputId = useId();
   const othersId = useId();
   const dupId = useId();
+  const payId = useId();
 
   const addPending = () => {
     const added = normaliseProfileName(pending);
@@ -91,15 +95,30 @@ function ProfileForm({ onClose }: Props) {
         if (saving) return;
         setSaving(true);
         setFailed(false);
+        setMethodsFailed(false);
         // A name typed but not yet added is included; the server drops it if
         // it's a duplicate.
         const extra = normaliseProfileName(pending);
         const list = extra !== null && others.length < NICKNAMES_MAX ? [...others, extra] : others;
         // An empty name field is saved too: it unsets the name (AC-2.4).
         const ok = await save({ displayName: name, nicknames: list });
+        if (!ok) {
+          setSaving(false);
+          setFailed(true);
+          return;
+        }
+        // Names first, then the methods, only when they changed. A methods failure keeps the
+        // dialog open, with the names already stored (AC-F3.10).
+        if (
+          JSON.stringify(methods) !== JSON.stringify(payMethods) &&
+          !(await savePayMethods(methods))
+        ) {
+          setSaving(false);
+          setMethodsFailed(true);
+          return;
+        }
         setSaving(false);
-        if (ok) onClose();
-        else setFailed(true);
+        onClose();
       }}
     >
       <h2 id="profile-title" className={confirmStyles.title}>
@@ -182,6 +201,23 @@ function ProfileForm({ onClose }: Props) {
         )}
       </section>
 
+      <section aria-labelledby={payId} className={styles.others}>
+        <h3 id={payId} className={styles.othersHeading}>
+          Payment details
+        </h3>
+        <p className={styles.note}>
+          Your friends on Hati can see these. They&apos;re added to the SOA when you, or a friend,
+          finish a session where you&apos;re owed. Sessions already finished keep the details they
+          were finished with.
+        </p>
+        <MethodList methods={methods} onChange={setMethods} masked />
+      </section>
+
+      {methodsFailed && (
+        <p role="alert" className={styles.error}>
+          Couldn&apos;t save your payment details. Try again.
+        </p>
+      )}
       {failed && (
         <p role="alert" className={styles.error}>
           Couldn&apos;t save your profile. Check your connection and try again.
