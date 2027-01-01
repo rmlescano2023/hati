@@ -144,6 +144,12 @@ one of them, this is the source of truth.
 **Git and delivery**
 - Work on feature branches. Never commit or push directly to `main` or an
   environment branch, and never force-push.
+- Every new feature or fix starts from the latest `main`. Before any spec or
+  code, the coordinating session updates local `main` from `origin/main`
+  (fast-forward only) and creates a new branch from it, named for the work
+  (`feature-…`, `fix-…`), without being asked. Work that already has an
+  unmerged branch continues on that branch. If there are uncommitted changes,
+  stop and ask the owner before switching.
 - Merging into `main` and promoting through
   `main → sit → qat → uat → stg → prod` happen only when the owner asks, one
   hop at a time, never past the environment named. The `build, lint and test`
