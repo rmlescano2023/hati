@@ -172,5 +172,24 @@ one of them, this is the source of truth.
 - The tech-lead states each spec's expected bump; the devops-engineer applies
   it when shipping to `uat`.
 
+**Skills**
+- These are the owner's personal skills, in `~/.claude/skills` rather than in
+  this repo. If one isn't available, carry on without it.
+- This file wins over any skill. A skill is never a reason to add a dependency
+  or a UI/icon library, to change the desktop layout when the task doesn't ask
+  for it, or to skip the spec and the owner's approval.
+- `grilling`: stress-testing an idea with the owner before requirements are
+  written. Only the coordinating session uses it, since a subagent can't
+  interview the owner. The owner can also start it by typing `/grill-me`.
+- `frontend-design`: designing a new screen or reshaping an existing one,
+  within CSS Modules and the tokens in `src/styles/tokens.css`.
+- `design-taste-frontend`: critiquing Hati's UI, or building a landing page.
+  Not for routine screen changes.
+- `humanizer`: in-app copy, What's new notes, guides and docs.
+- `find-skills`: only when the owner wants a new skill. Installing one needs
+  the owner's approval.
+- `scrolltide-ai-studio`: marketing pages only, when the owner asks for one.
+  Never for the app's own screens, even if the request says "redesign".
+
 **Deliberately absent:** an in-app calculator, currency selection, offline
 use. Don't add them without the owner asking.
