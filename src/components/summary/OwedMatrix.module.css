@@ -25,9 +25,14 @@
 .table th:first-child,
 .table td:first-child {
   text-align: left;
+  min-width: 120px;
+}
+
+/* The payors' names, so they take the text font rather than the amounts' mono. */
+.table td:first-child {
+  font-family: var(--font);
   font-weight: 600;
   font-size: 13px;
-  min-width: 120px;
 }
 
 .table td {
