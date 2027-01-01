@@ -219,9 +219,10 @@ describe('structure', () => {
     }
   };
 
+  // This loop encodes 560 codes, which can pass the default 5 s on a slow CI runner.
   it('holds for every length from 1 to 560 bytes', () => {
     for (let n = 1; n <= 560; n++) check('a'.repeat(n));
-  });
+  }, 60_000);
 
   it('holds for every golden text', () => {
     for (const g of QR_GOLDEN) check(g.text);
