@@ -83,7 +83,27 @@ export function addFriendInputFrom(text: string): AddFriendInput | null {
 export const friendUrl = (origin: string, token: string): string => `${origin}/?friend=${token}`;
 
 /** What the add-me dialog is showing. */
-export type Stage = 'checking' | 'failed' | 'dead_link' | 'no_name' | FriendLinkOutcome;
+export type Stage =
+  'checking' | 'failed' | 'dead_link' | 'no_name' | 'sent' | 'accepted' | FriendLinkOutcome;
+
+/** The stage a request the server took leads to: it says so, whichever way the request ended. */
+export function stageAfterSend(status: unknown): 'sent' | 'accepted' {
+  return status === 'accepted' ? 'accepted' : 'sent';
+}
+
+/** What the Friends page was showing when Open Profile was tapped: nothing, Add friend, or a request. */
+export type FriendsEntry = null | 'paste' | { token: string };
+
+/** Where to carry on once a name is saved from the "set your name first" step. */
+export type AfterName = { kind: 'link'; raw: string } | { kind: 'friends'; adding: FriendsEntry };
+
+/** The place to resume once Profile has closed: only when a name was saved, else today's behaviour. */
+export function resumeAfterName(
+  resume: AfterName | null,
+  displayName: string | null,
+): AfterName | null {
+  return resume !== null && displayName !== null ? resume : null;
+}
 
 /** The stage a successful check leads to. Only a request that would be sent needs a name. */
 export function stageAfterPreview(outcome: FriendLinkOutcome, named: boolean): Stage {

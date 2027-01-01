@@ -52,7 +52,13 @@ import {
   type RealScreen,
 } from './lib/route';
 import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions';
-import { clearFriend, peekFriend } from './lib/friendLink';
+import {
+  clearFriend,
+  peekFriend,
+  resumeAfterName,
+  type AfterName,
+  type FriendsEntry,
+} from './lib/friendLink';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
@@ -272,6 +278,9 @@ export default function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   /** Whether the Friends page is open. */
   const [friendsOpen, setFriendsOpen] = useState(false);
+  // Where to carry on once Profile closes with a name saved, from a "set your name first" step.
+  const [afterName, setAfterName] = useState<AfterName | null>(null);
+  const [friendsEntry, setFriendsEntry] = useState<FriendsEntry>(null);
   /** Whether the Tutorials dialog is open. */
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
   /** Remounts the practice when a guide is started again from inside one (BR-TG26). */
@@ -440,6 +449,19 @@ export default function App() {
     }
   }, [addMe, join, joinPaste, phase, screen.kind]);
 
+  // Profile closed: resume only if a name was saved (the name is stored before the dialog closes),
+  // and either way the pending resume is spent.
+  useEffect(() => {
+    if (afterName === null || profileOpen) return;
+    const next = resumeAfterName(afterName, profile.displayName);
+    setAfterName(null);
+    if (next?.kind === 'link') setAddMe({ raw: next.raw, started: true });
+    else if (next?.kind === 'friends') {
+      setFriendsEntry(next.adding);
+      setFriendsOpen(true);
+    }
+  }, [afterName, profileOpen, profile.displayName]);
+
   /** Ends the add-me dialog, using the link up whatever it came to. */
   const closeAddMe = (result?: {
     announce?: string;
@@ -450,7 +472,10 @@ export default function App() {
     setAddMe(null);
     if (result?.announce) setAnnouncement(result.announce);
     if (result?.openFriends) setFriendsOpen(true);
-    if (result?.openProfile) setProfileOpen(true);
+    if (result?.openProfile) {
+      if (addMe) setAfterName({ kind: 'link', raw: addMe.raw });
+      setProfileOpen(true);
+    }
   };
 
   /**
@@ -1176,9 +1201,15 @@ export default function App() {
             setFriendsOpen(false);
             setJoin({ raw: token, started: true, stashed: false });
           }}
-          onClose={() => setFriendsOpen(false)}
-          onOpenProfile={() => {
+          initialAdding={friendsEntry}
+          onClose={() => {
             setFriendsOpen(false);
+            setFriendsEntry(null);
+          }}
+          onOpenProfile={(entry) => {
+            setFriendsOpen(false);
+            setFriendsEntry(null);
+            setAfterName({ kind: 'friends', adding: entry });
             setProfileOpen(true);
           }}
         />

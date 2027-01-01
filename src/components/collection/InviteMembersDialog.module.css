@@ -175,7 +175,8 @@
 
 .sendRow {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
+  /* The member list is a little wider, so its placeholder "Choose a member" isn't cut off. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) auto;
   align-items: end;
   gap: 8px;
 }
@@ -195,6 +196,13 @@
 .sendField select {
   width: 100%;
   min-width: 0;
+}
+
+/* Trims the padding either side of the member list's text: the friend list's placeholder is
+   shorter, and the dialog is only 26rem wide. */
+.sendField:nth-child(2) select {
+  padding-left: 8px;
+  padding-right: 26px;
 }
 
 @media (max-width: 640px) {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { closeOnly, stageAfterPreview } from '../../lib/friendLink';
+import {
+  closeOnly,
+  resumeAfterName,
+  stageAfterPreview,
+  stageAfterSend,
+} from '../../lib/friendLink';
 
 describe('stageAfterPreview (AC-F4.61, AC-F4.62)', () => {
   it('asks an unnamed account to set a name only where a request would be sent', () => {
@@ -26,5 +31,32 @@ describe('closeOnly (AC-F4.51, A21)', () => {
     expect(closeOnly('friends', 'link')).toBe(false);
     expect(closeOnly('open', 'friends')).toBe(false);
     expect(closeOnly('dead_link', 'friends')).toBe(false);
+  });
+});
+
+describe('stageAfterSend', () => {
+  it('confirms an accepted request as friends, and anything else as sent', () => {
+    expect(stageAfterSend('accepted')).toBe('accepted');
+    expect(stageAfterSend('pending')).toBe('sent');
+    expect(stageAfterSend(undefined)).toBe('sent');
+  });
+});
+
+describe('resumeAfterName', () => {
+  const link = { kind: 'link', raw: 'tok' } as const;
+  const paste = { kind: 'friends', adding: 'paste' } as const;
+
+  it('resumes the same place once a name is saved', () => {
+    expect(resumeAfterName(link, 'Ana')).toBe(link);
+    expect(resumeAfterName(paste, 'Ana')).toBe(paste);
+    expect(resumeAfterName({ kind: 'friends', adding: { token: 'tok' } }, 'Ana')).toEqual({
+      kind: 'friends',
+      adding: { token: 'tok' },
+    });
+  });
+
+  it('does nothing when Profile closed without a name, or there was nothing to resume', () => {
+    expect(resumeAfterName(link, null)).toBeNull();
+    expect(resumeAfterName(null, 'Ana')).toBeNull();
   });
 });

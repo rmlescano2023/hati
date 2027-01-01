@@ -3,7 +3,7 @@ import { Button } from '../shared/Button';
 import { ModalDialog } from '../shared/ModalDialog';
 import { useProfile } from '../../context/ProfileContext';
 import { previewFrom, replyCode, useFriendActions } from '../../hooks/useFriends';
-import { closeOnly, stageAfterPreview, type Stage } from '../../lib/friendLink';
+import { closeOnly, stageAfterPreview, stageAfterSend, type Stage } from '../../lib/friendLink';
 import { isInviteToken } from '../../lib/joinedSessions';
 import confirm from '../shared/ConfirmDialog.module.css';
 import { NameFirstStep } from './NameFirstStep';
@@ -63,6 +63,7 @@ export function AddMeFlow({ raw, onClose, from = 'link' }: Props) {
 
   const who = name ?? 'A Hati user';
   const stay = () => onClose();
+  const done = (announce: string) => () => onClose({ announce });
 
   const send = async () => {
     setSending(true);
@@ -72,12 +73,8 @@ export function AddMeFlow({ raw, onClose, from = 'link' }: Props) {
     const code = replyCode(reply);
     const status = (reply?.body as { status?: unknown } | null)?.status;
     if (reply?.status === 201 || reply?.status === 200) {
-      onClose({
-        announce:
-          status === 'accepted'
-            ? `You're now friends with ${who}.`
-            : `Friend request sent to ${who}.`,
-      });
+      // The dialog stays to say so; the announcement goes out as it is closed.
+      setStage(stageAfterSend(status));
     } else if (reply?.status === 404 && code === 'dead_link') setStage('dead_link');
     else if (reply?.status === 409 && code === 'no_name') setStage('no_name');
     else if (reply?.status === 409 && code === 'own_link') setStage('own');
@@ -164,6 +161,16 @@ export function AddMeFlow({ raw, onClose, from = 'link' }: Props) {
           onOpenProfile={() => onClose({ openProfile: true })}
         />
       );
+    case 'sent':
+      return dialog(
+        'Request sent',
+        `Your friend request was sent to “${who}”. They'll see it in their notifications.`,
+        [{ label: 'OK', primary: true, onClick: done(`Friend request sent to ${who}.`) }],
+      );
+    case 'accepted':
+      return dialog("You're now friends", `You and “${who}” are now friends on Hati.`, [
+        { label: 'OK', primary: true, onClick: done(`You're now friends with ${who}.`) },
+      ]);
     case 'requested':
       return dialog(
         'Request already sent',

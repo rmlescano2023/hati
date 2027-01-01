@@ -6,14 +6,20 @@ import { AddFriendDialog } from './AddFriendDialog';
 import { AddMeFlow } from './AddMeFlow';
 import { ContactsSection } from './ContactsSection';
 import { FriendsOnHati } from './FriendsOnHati';
+import type { FriendsEntry } from '../../lib/friendLink';
 import styles from './FriendsDialog.module.css';
 
 const ADD_FRIEND_ID = 'friends-add-friend';
 
 type Props = {
   onClose: () => void;
-  /** Closes Friends and opens Profile, for a person with no name to put on their add-me link. */
-  onOpenProfile: () => void;
+  /**
+   * Closes Friends and opens Profile, for a person with no name to put on their add-me link. It is
+   * told what was open, so the page can come back to it once a name is saved.
+   */
+  onOpenProfile: (entry: FriendsEntry) => void;
+  /** What to open on, when Friends is coming back after a name was saved. */
+  initialAdding?: FriendsEntry;
   /** Whether Add friend is offered: not while the tour or a guide runs, when it is hidden (A22). */
   canAdd: boolean;
   /** A session invite link was pasted or scanned: Friends closes and the join flow starts on it. */
@@ -29,8 +35,14 @@ type Props = {
  * page. Both are siblings of this dialog, never children, so a click or Escape in one never
  * reaches the other. When the flow ends the lists are loaded again.
  */
-export function FriendsDialog({ onClose, onOpenProfile, canAdd, onInvite }: Props) {
-  const [adding, setAdding] = useState<null | 'paste' | { token: string }>(null);
+export function FriendsDialog({
+  onClose,
+  onOpenProfile,
+  canAdd,
+  onInvite,
+  initialAdding = null,
+}: Props) {
+  const [adding, setAdding] = useState<FriendsEntry>(initialAdding);
   const [listKey, setListKey] = useState(0);
   const [note, setNote] = useState('');
   // By id: the button comes back as a new element after Friends reloads, and Button takes no ref.
@@ -57,7 +69,11 @@ export function FriendsDialog({ onClose, onOpenProfile, canAdd, onInvite }: Prop
                 </Button>
               </div>
             )}
-            <FriendsOnHati key={listKey} announce={note} onOpenProfile={onOpenProfile} />
+            <FriendsOnHati
+              key={listKey}
+              announce={note}
+              onOpenProfile={() => onOpenProfile(null)}
+            />
             <ContactsSection />
           </div>
           <div className={confirmStyles.actions}>
@@ -76,7 +92,7 @@ export function FriendsDialog({ onClose, onOpenProfile, canAdd, onInvite }: Prop
             setAdding(null);
             refocus();
           }}
-          onOpenProfile={onOpenProfile}
+          onOpenProfile={() => onOpenProfile('paste')}
         />
       )}
       {adding !== null && adding !== 'paste' && (
@@ -85,7 +101,7 @@ export function FriendsDialog({ onClose, onOpenProfile, canAdd, onInvite }: Prop
           from="friends"
           onClose={(result) => {
             if (result?.openProfile) {
-              onOpenProfile();
+              onOpenProfile({ token: adding.token });
               return;
             }
             setAdding(null);
