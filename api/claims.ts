@@ -1,13 +1,15 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { settlementPairs } from '../src/lib/collection.js';
 import {
+  organizerMember,
   overCapMessage,
   overConfirmMessage,
   visibleLedger,
   type ClaimRow,
 } from '../src/lib/joinedSessions.js';
+import { sessionDisplayTitle } from '../src/lib/sessionLabel.js';
 import type { VercelPoolClient } from '@vercel/postgres';
-import type { Payment } from '../src/types';
+import type { Payment, Session } from '../src/types';
 import {
   getUserId,
   loadLedger,
@@ -16,6 +18,7 @@ import {
   pool,
   type SessionAccess,
 } from './_shared.js';
+import { notificationTitle, notify } from './_notify.js';
 import { parseClaimDecision, parseClaimIdQuery, parseClaimsInput } from './_validate.js';
 
 const NOT_PENDING = {
@@ -194,9 +197,67 @@ async function post(userId: string, req: VercelRequest, res: VercelResponse) {
         insert into payment_claims (id, session_id, debtor, creditor, amount_cents, claimed_by)
         values (${c.id}, ${sessionId}, ${c.debtor}, ${c.creditor}, ${c.amountCents}, ${userId})`;
     }
+    await notifyClaims(client, userId, sessionId, access.member, session, fresh);
     await client.sql`commit`;
     return res.status(201).json({ ids: claims.map((c) => c.id) });
   });
+}
+
+/**
+ * Tells whoever is owed that a claim is waiting, in the claims' own transaction (BR-NT2). The
+ * recipient is the creditor's account when they joined, and otherwise the organizer, who decides
+ * for a creditor with no account (BR-NT3). One request makes one notification per recipient, so
+ * Mark all over several people is a single line, not one each.
+ */
+async function notifyClaims(
+  client: Client,
+  userId: string,
+  sessionId: string,
+  debtor: string,
+  session: Session,
+  fresh: { creditor: string; amountCents: number }[],
+) {
+  const { rows } = await client.sql<{
+    user_id: string;
+    me: string | null;
+    display_name: string | null;
+    nicknames: string[] | null;
+  }>`
+    select s.user_id, s.me, u.display_name, u.nicknames
+    from expense_sessions s join users u on u.id = s.user_id where s.id = ${sessionId}`;
+  const { rows: joined } = await client.sql<{ user_id: string; member: string }>`
+    select user_id, member from session_participants where session_id = ${sessionId}`;
+  const owner = rows[0];
+  if (!owner) return;
+  const organizer = organizerMember(
+    { me: owner.me, members: session.members },
+    joined.map((j) => j.member),
+    { displayName: owner.display_name, nicknames: owner.nicknames ?? [] },
+  );
+
+  const byRecipient = new Map<string, typeof fresh>();
+  for (const c of fresh) {
+    const to = joined.find((j) => j.member === c.creditor)?.user_id ?? owner.user_id;
+    byRecipient.set(to, [...(byRecipient.get(to) ?? []), c]);
+  }
+  for (const [recipient, group] of byRecipient) {
+    const creditors = [...new Set(group.map((c) => c.creditor))];
+    await notify(client, {
+      userId: recipient,
+      type: 'claim_received',
+      actorId: userId,
+      sessionId,
+      data: {
+        title: sessionDisplayTitle(session),
+        debtor,
+        creditor: creditors[0],
+        amountCents: group.reduce((sum, c) => sum + c.amountCents, 0),
+        count: creditors.length,
+        // The recipient's own line, so the text says "paid you" (N3).
+        toYou: recipient !== owner.user_id || creditors[0] === organizer,
+      },
+    });
+  }
 }
 
 /** The session a claim or payment id belongs to, from a plain read, or null. A row's session never changes. */
@@ -240,8 +301,9 @@ async function patch(userId: string, req: VercelRequest, res: VercelResponse) {
       amount_cents: number;
       status: 'pending' | 'declined';
       created_at: Date | string;
+      claimed_by: string;
     }>`
-      select id, debtor, creditor, amount_cents, status, created_at
+      select id, debtor, creditor, amount_cents, status, created_at, claimed_by
       from payment_claims where id = ${id} and session_id = ${sessionId}`;
     const claim = rows[0];
 
@@ -281,6 +343,17 @@ async function patch(userId: string, req: VercelRequest, res: VercelResponse) {
     if (decision === 'decline') {
       await client.sql`
         update payment_claims set status = 'declined', decided_at = now() where id = ${id}`;
+      await notify(client, {
+        userId: claim.claimed_by,
+        type: 'claim_declined',
+        actorId: userId,
+        sessionId,
+        data: {
+          title: await notificationTitle(client, sessionId),
+          creditor: claim.creditor,
+          amountCents: claim.amount_cents,
+        },
+      });
       await client.sql`commit`;
       return res.status(200).json({ decision });
     }
@@ -312,6 +385,17 @@ async function patch(userId: string, req: VercelRequest, res: VercelResponse) {
       });
     }
     await client.sql`delete from payment_claims where id = ${id}`;
+    await notify(client, {
+      userId: claim.claimed_by,
+      type: 'claim_confirmed',
+      actorId: userId,
+      sessionId,
+      data: {
+        title: sessionDisplayTitle(session),
+        creditor: claim.creditor,
+        amountCents: claim.amount_cents,
+      },
+    });
     await client.sql`commit`;
     return res.status(200).json({ decision });
   });

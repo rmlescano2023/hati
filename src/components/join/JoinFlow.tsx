@@ -23,6 +23,8 @@ type Props = {
   raw: string;
   /** The sessions and the profile have loaded, so what the link came to can be shown. */
   ready: boolean;
+  /** The member a friend's invitation named, preselected in the pick (AC-F2.16). */
+  member?: string;
   /** Where to land, or null to stay where the user is (Cancel, Close, OK and Escape). `arrival` says how it was reached. */
   onClose: (
     to: { openSessionId: string; announce?: string; arrival?: 'finish' | 'join' | 'open' } | null,
@@ -42,7 +44,7 @@ const COULDNT_JOIN = "Couldn't join. Check your connection and try again.";
  * sessions and the profile have loaded (see `joinFlowReady`), so the preselect has both to go on.
  * Nothing is created until the user taps Join (AC-6.10).
  */
-export function JoinFlow({ raw, ready, onClose }: Props) {
+export function JoinFlow({ raw, ready, member, onClose }: Props) {
   const invites = useInvites();
   const { addJoinedSession, sessions } = useSessionsStore();
   const profile = useProfile();
@@ -269,6 +271,7 @@ export function JoinFlow({ raw, ready, onClose }: Props) {
         onJoin={(member, remember) => void join(member, remember)}
         onCancel={stay}
         startWithList={taken > 0}
+        member={member}
       />
     </ModalDialog>
   );

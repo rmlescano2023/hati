@@ -5,3 +5,108 @@
 .picker {
   margin-top: 6px;
 }
+
+/* Ten or more receivers must not push the actions off a short screen: the form scrolls inside the
+   dialog instead, and the buttons stay reachable at the bottom. */
+.form {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+.pay {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.payHeading {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text2);
+}
+
+.payHelp {
+  font-size: 12px;
+  color: var(--text2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(6rem, 9rem) 1fr auto;
+  align-items: start;
+  gap: 4px 10px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rowName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.summary {
+  font-size: 13px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  font-size: 12px;
+  color: var(--text2);
+  overflow-wrap: anywhere;
+}
+
+.which {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: none;
+  min-width: 0;
+  padding: 0;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 13px;
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  /* Name over details: two columns, the name taking the first line, the action on the right. */
+  .row {
+    grid-template-columns: 1fr auto;
+  }
+
+  .rowName {
+    grid-column: 1 / -1;
+  }
+
+  .check {
+    min-height: 38px;
+  }
+}

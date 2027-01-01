@@ -146,6 +146,12 @@ export type Session = {
    * and a joined member sees it read-only.
    */
   dueDate?: string | null;
+  /**
+   * The receivers' payment details fixed at Finish (F1, BR-PD3); absent or null for none, which is
+   * what every session finished before 0.14.0 has. Only the finishing save sets it, and a joined
+   * member sees it as the organizer does (BR-PD7).
+   */
+  payTo?: PayTo | null;
   /** Recorded payments, oldest first. Read-only on the session; written through `/api/payments`. */
   payments: Payment[];
   /**
@@ -202,6 +208,144 @@ export type Claim = {
 export type NewClaim = Pick<Claim, 'id' | 'debtor' | 'creditor' | 'amountCents'>;
 
 export type ClaimDecision = 'confirm' | 'decline';
+
+/** GCash or Maya; shown as "GCash" and "Maya". */
+export type EwalletProvider = 'gcash' | 'maya';
+
+/**
+ * One way to pay a person (F1, F3). `id` is client-minted `pm_xxx`. Text fields are stored trimmed;
+ * `accountNumber` is digits only and `mobile` is `09XXXXXXXXX`. `qr` is the decoded text of a QR Ph
+ * payment code, never an image. Validated by `src/lib/payMethods.ts` in the browser and the API.
+ */
+export type PayMethod =
+  | { id: string; type: 'qr'; label: string; accountName: string; qr: string }
+  | { id: string; type: 'bank'; bank: string; accountName: string; accountNumber: string }
+  | {
+      id: string;
+      type: 'ewallet';
+      provider: EwalletProvider;
+      accountName: string;
+      mobile: string;
+    };
+
+export type PayMethodType = PayMethod['type'];
+
+/** One receiver's details as fixed onto a session at Finish: 1 to 3 methods, the first preferred. */
+export type PayToEntry = { member: string; methods: PayMethod[] };
+
+/** Receivers only, in Net Balances order. Never empty: a session with none has `payTo: null`. */
+export type PayTo = PayToEntry[];
+
+/** A saved contact: someone not on Hati, private to the account that keeps it (BR-SD5). */
+export type Contact = {
+  /** Client-minted `ct_xxx`. */
+  id: string;
+  /** Tidied as a profile name is (`normaliseProfileName`). */
+  name: string;
+  nicknames: string[];
+  /** 0 to 3, the first preferred. */
+  methods: PayMethod[];
+};
+
+/** An accepted friend, as `GET /api/friends` returns them. `id` is the friendship's `fr_xxx`. */
+export type Friend = {
+  id: string;
+  /** Their profile name, or null when they haven't set one ("No name set", AC-F4.4). */
+  name: string | null;
+  nicknames: string[];
+  payMethods: PayMethod[];
+  /** ISO time the request was accepted. */
+  since: string;
+};
+
+/** A pending request, incoming or sent: a name only (BR-SD6). `id` is the friendship's. */
+export type FriendRequest = { id: string; name: string | null; createdAt: string };
+
+/** Someone you may know (BR-FR3). `ref` is opaque; it is never an account id. */
+export type FriendSuggestion = { ref: string; name: string };
+
+/** The body of `GET /api/friends`. */
+export type FriendsList = {
+  friends: Friend[];
+  incoming: FriendRequest[];
+  /** Your requests still pending, and ones declined, which the sender keeps seeing as "Requested". */
+  outgoing: FriendRequest[];
+  suggestions: FriendSuggestion[];
+};
+
+/** What an add-me link is to the person who opened it (US-F4.4). */
+export type FriendLinkOutcome = 'own' | 'friends' | 'requested' | 'asked_you' | 'open';
+
+export type NotificationType =
+  | 'claim_received'
+  | 'claim_confirmed'
+  | 'claim_declined'
+  | 'friend_request'
+  | 'friend_accepted'
+  | 'session_invite'
+  | 'member_joined';
+
+type NotificationBase = {
+  /** Server-minted `ntf_xxx`. */
+  id: string;
+  /** ISO time it was made. */
+  createdAt: string;
+  read: boolean;
+};
+
+/**
+ * One notification as its recipient is sent it (`GET /api/notifications`). Member names, amounts
+ * and the title are as they were when it was made (BR-NT8). `actorName` is the other account's
+ * profile name, read live, or null for an account with no name or one that no longer exists, shown
+ * as "A Hati user". No account id is ever sent (BR-NT9).
+ */
+export type NotificationItem =
+  | (NotificationBase & {
+      type: 'claim_received';
+      sessionId: string;
+      title: string;
+      debtor: string;
+      /** The one creditor when `count` is 1. */
+      creditor: string;
+      /** The sum of the claims in this send. */
+      amountCents: number;
+      count: number;
+      /** The recipient is the creditor's own account, so the text says "paid you" (N3). */
+      toYou: boolean;
+    })
+  | (NotificationBase & {
+      type: 'claim_confirmed' | 'claim_declined';
+      sessionId: string;
+      title: string;
+      creditor: string;
+      amountCents: number;
+    })
+  | (NotificationBase & {
+      type: 'friend_request';
+      friendshipId: string;
+      actorName: string | null;
+      /** The request as it stands now; null when it is no longer there (AC-F2.21, AC-F4.38). */
+      requestStatus: 'pending' | 'accepted' | 'declined' | null;
+    })
+  | (NotificationBase & { type: 'friend_accepted'; friendshipId: string; actorName: string | null })
+  | (NotificationBase & {
+      type: 'session_invite';
+      title: string;
+      member: string;
+      /** The session's invite token when it was sent; a reset makes it a dead link (AC-F4.30). */
+      token: string;
+      actorName: string | null;
+    })
+  | (NotificationBase & {
+      type: 'member_joined';
+      sessionId: string;
+      title: string;
+      member: string;
+      actorName: string | null;
+    });
+
+/** The body of `GET /api/notifications`. */
+export type NotificationsList = { unread: number; items: NotificationItem[] };
 
 /** What a token holder sees before joining (I-4, AC-6.2). */
 export type InvitePreview = {

@@ -23,9 +23,12 @@ import { GuideOfferDialog } from './components/onboarding/GuideOfferDialog';
 import { WhatsNewDialog } from './components/onboarding/WhatsNewDialog';
 import { PracticeCollection } from './components/onboarding/guides/PracticeCollection';
 import { PracticeExpenses } from './components/onboarding/guides/PracticeExpenses';
+import { AddMeFlow } from './components/friends/AddMeFlow';
+import { FriendsDialog } from './components/friends/FriendsDialog';
 import { JoinFlow } from './components/join/JoinFlow';
 import { JoinSessionDialog } from './components/join/JoinSessionDialog';
 import { PlusMenu } from './components/layout/PlusMenu';
+import { NotificationBell } from './components/notifications/NotificationBell';
 import type { ScreenShape } from './components/onboarding/steps';
 import { finishSoaJobs } from './hooks/useFinishSoa';
 import { useInvites } from './hooks/useInvites';
@@ -36,6 +39,7 @@ import { whatsNewNotes } from './lib/whatsNew';
 import { buildCollection, everyLinePaid, waitingForMeCount } from './lib/collection';
 import { runFinishSoa } from './lib/finishSoa';
 import { sortNames } from './lib/format';
+import { notificationTarget } from './lib/notifications';
 import { isPracticeId } from './lib/practiceId';
 import { decidePop, failedCreateBy, fixScreen, releaseBy } from './lib/historyNav';
 import {
@@ -48,10 +52,17 @@ import {
   type RealScreen,
 } from './lib/route';
 import { joinFlowReady, joinFlowStarts, joinOffered } from './lib/joinedSessions';
+import {
+  clearFriend,
+  peekFriend,
+  resumeAfterName,
+  type AfterName,
+  type FriendsEntry,
+} from './lib/friendLink';
 import { browserStorage, clearJoin, inviteUrl, peekJoin } from './lib/joinLink';
 import { showsEmptyState } from './lib/writeQueue';
 import type { PaidByPicks } from './lib/staging';
-import type { Session } from './types';
+import type { NotificationItem, PayTo, Session } from './types';
 import { downloadSoa } from './pdf/downloadSoa';
 import styles from './App.module.css';
 
@@ -135,7 +146,12 @@ export default function App() {
   // here rather than in Summary because Summary unmounts as the app moves on, and the invite
   // request needs Clerk. The screen it lands on reads the job's progress.
   const startFinishSoa = useCallback(
-    (session: Session, closeSaved: Promise<boolean>, dueDate: string | null) => {
+    (
+      session: Session,
+      closeSaved: Promise<boolean>,
+      dueDate: string | null,
+      payTo: PayTo | null,
+    ) => {
       finishSoaJobs.start(session.id, () =>
         runFinishSoa({
           needsLink: !isPracticeId(session.id) && !everyLinePaid(session),
@@ -153,6 +169,8 @@ export default function App() {
                 // From the dialog, because `session` is the copy from before the close and has
                 // no date yet.
                 dueDate,
+                // The same, and the same list the finishing save stores (BR-PD6).
+                payTo,
               });
             } catch (err) {
               if (import.meta.env.DEV) console.warn('soa: could not create the PDF at finish', err);
@@ -229,6 +247,8 @@ export default function App() {
     stashed: boolean;
     /** Set when the flow began in "New Collection": the control to give focus back to if it ends without landing. */
     returnTo?: JoinOpener;
+    /** The member a friend's invitation named, preselected in the pick (AC-F2.16). */
+    member?: string;
   } | null>(() => {
     // A pure read, so StrictMode's second run of this initialiser is harmless. The stash is
     // cleared when the flow ends, not when it starts, so a reload, a sign-in redirect or a closed
@@ -238,14 +258,29 @@ export default function App() {
   });
   /** "New Collection" is open, with the control to give focus back to when it ends without landing. */
   const [joinPaste, setJoinPaste] = useState<{ returnTo: JoinOpener } | null>(null);
-  // The paste dialog is a join prompt too, so everything that waits for the invite flow waits for it.
-  const joinActive = join !== null || joinPaste !== null;
+  /**
+   * Someone's add-me link waiting to be checked, from `main.tsx`'s stash; `started` once its dialog
+   * is on screen. It is stashed only when no invite link came with it, so the two never compete.
+   */
+  const [addMe, setAddMe] = useState<{ raw: string; started: boolean } | null>(() => {
+    // A pure read, as the join's is: the stash is cleared when the flow ends (AC-F4.19).
+    const raw = peekFriend(browserStorage(), Date.now());
+    return raw === null ? null : { raw, started: false };
+  });
+  // The paste dialog is a join prompt too, and so is the add-me dialog, so everything that waits
+  // for the invite flow waits for both: the visit has one prompt (S21).
+  const joinActive = join !== null || joinPaste !== null || addMe !== null;
   /** What a screen reader hears for something that must outlive the component that caused it. */
   const [announcement, setAnnouncement] = useState('');
   /** Whether the New Session prompt is open. */
   const [naming, setNaming] = useState(false);
   /** Whether the profile name dialog is open. */
   const [profileOpen, setProfileOpen] = useState(false);
+  /** Whether the Friends page is open. */
+  const [friendsOpen, setFriendsOpen] = useState(false);
+  // Where to carry on once Profile closes with a name saved, from a "set your name first" step.
+  const [afterName, setAfterName] = useState<AfterName | null>(null);
+  const [friendsEntry, setFriendsEntry] = useState<FriendsEntry>(null);
   /** Whether the Tutorials dialog is open. */
   const [tutorialsOpen, setTutorialsOpen] = useState(false);
   /** Remounts the practice when a guide is started again from inside one (BR-TG26). */
@@ -266,6 +301,7 @@ export default function App() {
   const [pendingLeave, setPendingLeave] = useState<
     | { kind: 'tutorial'; tutorial: Tutorial; via: 'help' | 'menu'; mark: boolean }
     | { kind: 'history'; delta: number }
+    | { kind: 'screen'; to: RealScreen }
     | null
   >(null);
   /** Set once the answer to a Back or Forward is Discard, so the move that follows isn't asked again. */
@@ -364,7 +400,13 @@ export default function App() {
           : null,
     seen: guideSeen,
     prompted: promptShowing || promptedVisit === visit.n,
-    dialogOpen: profileOpen || tutorialsOpen || naming || pendingLeave !== null || offer !== null,
+    dialogOpen:
+      profileOpen ||
+      friendsOpen ||
+      tutorialsOpen ||
+      naming ||
+      pendingLeave !== null ||
+      offer !== null,
     unsaved: unsavedNote !== null || unsavedVisit === visit.n,
     collectionClear,
   });
@@ -398,6 +440,44 @@ export default function App() {
     }
   }, [join, phase, screen.kind]);
 
+  // The add-me dialog starts once nothing else is open and no invite flow is: the tour, a guide
+  // and the join flow all go first (AC-F4.20, AC-F4.21).
+  useEffect(() => {
+    if (addMe === null || addMe.started || join !== null || joinPaste !== null) return;
+    if (joinFlowStarts({ pending: true, phase, practice: screen.kind === 'practice' })) {
+      setAddMe({ ...addMe, started: true });
+    }
+  }, [addMe, join, joinPaste, phase, screen.kind]);
+
+  // Profile closed: resume only if a name was saved (the name is stored before the dialog closes),
+  // and either way the pending resume is spent.
+  useEffect(() => {
+    if (afterName === null || profileOpen) return;
+    const next = resumeAfterName(afterName, profile.displayName);
+    setAfterName(null);
+    if (next?.kind === 'link') setAddMe({ raw: next.raw, started: true });
+    else if (next?.kind === 'friends') {
+      setFriendsEntry(next.adding);
+      setFriendsOpen(true);
+    }
+  }, [afterName, profileOpen, profile.displayName]);
+
+  /** Ends the add-me dialog, using the link up whatever it came to. */
+  const closeAddMe = (result?: {
+    announce?: string;
+    openFriends?: boolean;
+    openProfile?: true;
+  }) => {
+    if (addMe) clearFriend(browserStorage(), addMe.raw);
+    setAddMe(null);
+    if (result?.announce) setAnnouncement(result.announce);
+    if (result?.openFriends) setFriendsOpen(true);
+    if (result?.openProfile) {
+      if (addMe) setAfterName({ kind: 'link', raw: addMe.raw });
+      setProfileOpen(true);
+    }
+  };
+
   /**
    * Ends the join flow. Null stays where the user is (Cancel, Close, OK and Escape). Otherwise it
    * lands on Collection with the session open, which is what opens the card and scrolls to it.
@@ -420,6 +500,45 @@ export default function App() {
     // page starts again to land on the new card. Every other move keeps it mounted.
     setCollectionMount((m) => m + 1);
     if (to.announce) setAnnouncement(to.announce);
+  };
+
+  /**
+   * Lands on a screen the way a join does: at the top, as a new Back step, and with Collection
+   * started again when it is already up, so a tap lands on the card.
+   */
+  const goTo = (to: RealScreen) => {
+    window.scrollTo(0, 0);
+    navigate(to, 'push');
+    setCollectionMount((m) => m + 1);
+  };
+
+  /**
+   * Where a tap on a notification goes. False keeps the panel open, which then says the session
+   * isn't there any more (AC-F2.15). Unsaved Expenses work is asked about first, as it is before a
+   * tutorial.
+   */
+  const openFromNotification = (item: NotificationItem): boolean => {
+    const target = notificationTarget(item);
+    switch (target.kind) {
+      case 'session': {
+        if (!sessions.some((s) => s.id === target.sessionId)) return false;
+        const to: RealScreen = {
+          kind: 'collection',
+          openSessionId: target.sessionId,
+          arrival: 'open',
+        };
+        if (screen.kind === 'session' && unsavedNote !== null) {
+          setPendingLeave({ kind: 'screen', to });
+        } else goTo(to);
+        return true;
+      }
+      case 'friends':
+        setFriendsOpen(true);
+        return true;
+      case 'join':
+        setJoin({ raw: target.token, started: true, stashed: false, member: target.member });
+        return true;
+    }
   };
 
   /** The control to focus once "New Collection" and any join flow it started have closed without landing. */
@@ -899,6 +1018,7 @@ export default function App() {
         key="join-flow"
         raw={join.raw}
         ready={joinFlowReady({ loaded: sync.loaded, profileStatus: profile.status })}
+        member={join.member}
         onClose={closeJoin}
       />
     ) : null;
@@ -945,7 +1065,14 @@ export default function App() {
       header={
         <Header
           onOpenProfile={() => setProfileOpen(true)}
+          onOpenFriends={() => setFriendsOpen(true)}
           onOpenTutorials={() => setTutorialsOpen(true)}
+          bell={
+            <NotificationBell
+              inert={phase === 'running' || screen.kind === 'practice'}
+              onOpen={openFromNotification}
+            />
+          }
         />
       }
       nav={nav}
@@ -1040,6 +1167,7 @@ export default function App() {
         />
       )}
       {joinFlow}
+      {addMe?.started && <AddMeFlow key="add-me-flow" raw={addMe.raw} onClose={closeAddMe} />}
       {joinPaste !== null && (
         <JoinSessionDialog
           onCancel={() => {
@@ -1064,6 +1192,28 @@ export default function App() {
         />
       )}
       {profileOpen && <ProfileDialog onClose={() => setProfileOpen(false)} />}
+      {friendsOpen && (
+        <FriendsDialog
+          canAdd={phase === 'off' && screen.kind !== 'practice'}
+          onInvite={(token) => {
+            // Friends closes and the ordinary join flow opens on the link, as New Collection's
+            // does (AC-F4.53). There is no stash, and nothing about friends is said.
+            setFriendsOpen(false);
+            setJoin({ raw: token, started: true, stashed: false });
+          }}
+          initialAdding={friendsEntry}
+          onClose={() => {
+            setFriendsOpen(false);
+            setFriendsEntry(null);
+          }}
+          onOpenProfile={(entry) => {
+            setFriendsOpen(false);
+            setFriendsEntry(null);
+            setAfterName({ kind: 'friends', adding: entry });
+            setProfileOpen(true);
+          }}
+        />
+      )}
       {tutorialsOpen && (
         <TutorialsDialog
           onChoose={(tutorial) => {
@@ -1091,6 +1241,8 @@ export default function App() {
             // Launching replaces the workspace, which drops the staged items or ends the
             // saved-item edit with the saved item unchanged, as leaving does today.
             launch(pending.tutorial, pending.via, pending.mark);
+          } else if (pending.kind === 'screen') {
+            goTo(pending.to);
           } else {
             // The move goes ahead as a traversal, so the Forward stack is kept. Showing the new
             // screen unmounts Expenses, which drops the work as leaving does today (AC-BH9.3).
@@ -1142,6 +1294,7 @@ export default function App() {
             phase === 'off' &&
             !whatsNewOpen &&
             !profileOpen &&
+            !friendsOpen &&
             !tutorialsOpen &&
             !naming &&
             offer === null &&
@@ -1225,10 +1378,10 @@ export default function App() {
           }}
           // Landing on Collection, with the session open, is the confirmation
           // that the numbers are final and collecting has started.
-          onClosed={(closeSaved, dueDate) => {
+          onClosed={(closeSaved, dueDate, payTo) => {
             // Before the move, so Collection finds the job already preparing.
             const finished = sessions.find((s) => s.id === screen.sessionId);
-            if (finished) startFinishSoa(finished, closeSaved, dueDate);
+            if (finished) startFinishSoa(finished, closeSaved, dueDate, payTo);
             window.scrollTo(0, 0);
             navigate(
               { kind: 'collection', openSessionId: screen.sessionId, arrival: 'finish' },

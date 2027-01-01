@@ -1,14 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../shared/Button';
 import { ConfirmDialog } from '../shared/ConfirmDialog';
 import { ModalDialog } from '../shared/ModalDialog';
 import { QrCode } from './QrCode';
 import { canShareFile, makeQrPng } from './saveQr';
+import { useFriends } from '../../hooks/useFriends';
 import { useInvites } from '../../hooks/useInvites';
+import { useProfile } from '../../context/ProfileContext';
 import { useSessionsStore } from '../../context/SessionsStoreContext';
 import { downloadBlob } from '../../lib/downloadBlob';
+import { matchMember } from '../../lib/collection';
 import { compareNames } from '../../lib/format';
-import { inviteIntro, joinedRowLine, removeMessage } from '../../lib/joinedSessions';
+import {
+  inviteIntro,
+  joinedRowLine,
+  organizerMember,
+  removeMessage,
+} from '../../lib/joinedSessions';
 import { inviteUrl } from '../../lib/joinLink';
 import { sessionDisplayTitle } from '../../lib/sessionLabel';
 import { qrFileName } from '../../lib/soaName';
@@ -224,7 +232,9 @@ export function InviteMembersDialog({ session, onClose }: Props) {
               aria-busy={updating}
             >
               <figure className={styles.qrFigure}>
-                <figcaption className={styles.qrCaption}>Scan this QR code to join the session.</figcaption>
+                <figcaption className={styles.qrCaption}>
+                  Scan this QR code to join the session.
+                </figcaption>
                 <QrCode text={link} label={`QR code for the invite link to ${title}`} />
               </figure>
               <p className={styles.qrCaption}>
@@ -263,6 +273,12 @@ export function InviteMembersDialog({ session, onClose }: Props) {
               )}
             </div>
           )}
+
+          <SendToFriend
+            session={session}
+            joined={participants.map((p) => p.member)}
+            onParticipants={setList}
+          />
 
           <h3 className={styles.heading}>Tracking on Hati</h3>
           {participants.length === 0 ? (
@@ -327,6 +343,179 @@ export function InviteMembersDialog({ session, onClose }: Props) {
         />
       )}
     </>
+  );
+}
+
+/**
+ * "Send to a friend" (US-F4.5): picks an accepted friend and the member they are, and sends the
+ * session to their bell, where the ordinary join flow opens with that member preselected. The
+ * "As" list is the members nobody has joined as and who aren't the organizer, the same rule the
+ * server applies. It holds nothing: the first friend to join takes the member.
+ */
+function SendToFriend({
+  session,
+  joined,
+  onParticipants,
+}: {
+  session: Session;
+  /** The members someone has joined as, as the dialog last heard from the server. */
+  joined: string[];
+  onParticipants: (participants: Participant[]) => void;
+}) {
+  const { send } = useInvites();
+  const friends = useFriends();
+  const profile = useProfile();
+  const [friendId, setFriendId] = useState('');
+  const [member, setMember] = useState('');
+  const [sending, setSending] = useState(false);
+  const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null);
+  const baseId = useId();
+
+  const organizer = organizerMember({ me: session.me, members: session.members }, joined, {
+    displayName: profile.displayName,
+    nicknames: profile.nicknames,
+  });
+  const asList = session.members
+    .filter((m) => m !== organizer && !joined.includes(m))
+    .sort(compareNames);
+  // Every member has joined: nothing is left to send, so the block isn't shown (AC-F4.27).
+  if (asList.length === 0) return null;
+
+  // A member that was picked and has since been taken is no longer chosen.
+  const asValue = asList.includes(member) ? member : '';
+  const named = friends.friends
+    .filter((f): f is typeof f & { name: string } => f.name !== null)
+    .sort((a, b) => compareNames(a.name, b.name));
+  const friend = named.find((f) => f.id === friendId);
+
+  const pick = (id: string) => {
+    setFriendId(id);
+    setMessage(null);
+    const f = named.find((n) => n.id === id);
+    setMember(
+      f ? (matchMember(asList, { displayName: f.name, nicknames: f.nicknames })?.member ?? '') : '',
+    );
+  };
+
+  const submit = async () => {
+    if (!friend || asValue === '') return;
+    setSending(true);
+    setMessage(null);
+    const result = await send(session.id, friend.id, asValue);
+    setSending(false);
+    switch (result.result) {
+      case 'sent':
+        setMessage({
+          text: `Sent to ${friend.name}. They'll join as ${asValue} once they confirm.`,
+          ok: true,
+        });
+        setFriendId('');
+        setMember('');
+        break;
+      case 'already_joined':
+        setMessage({ text: `${friend.name} has already joined this session.`, ok: false });
+        break;
+      case 'taken':
+        setMessage({
+          text: `Someone has already joined as ${asValue}. Pick another member.`,
+          ok: false,
+        });
+        // The refreshed participants shorten "As" and "Tracking on Hati".
+        onParticipants(result.participants);
+        break;
+      case 'all_paid':
+        setMessage({ text: "Everyone has paid, so there's nothing left to share.", ok: false });
+        break;
+      case 'gone':
+        setMessage({ text: "Couldn't send. Close this and try again.", ok: false });
+        break;
+      case 'failed':
+        setMessage({
+          text: "Couldn't send. Check your connection and try again.",
+          ok: false,
+        });
+        break;
+    }
+  };
+
+  return (
+    <section className={styles.send} aria-labelledby={`${baseId}-heading`}>
+      <h3 id={`${baseId}-heading`} className={styles.heading}>
+        Send to a friend
+      </h3>
+      {friends.status === 'loading' && (
+        <p role="status" className={confirmStyles.message}>
+          Loading your friends…
+        </p>
+      )}
+      {friends.status === 'error' && (
+        <div className={styles.linkError}>
+          <p role="alert" className={styles.error}>
+            Couldn&apos;t load your friends.
+          </p>
+          <Button size="sm" onClick={friends.retry}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {friends.status === 'ready' && named.length === 0 && (
+        <p className={confirmStyles.message}>
+          No friends on Hati yet. Add them from Friends in your account menu.
+        </p>
+      )}
+      {friends.status === 'ready' && named.length > 0 && (
+        <div className={styles.sendRow}>
+          <div className={styles.sendField}>
+            <label htmlFor={`${baseId}-friend`}>Friend</label>
+            <select id={`${baseId}-friend`} value={friendId} onChange={(e) => pick(e.target.value)}>
+              <option value="">Choose a friend</option>
+              {named.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={styles.sendField}>
+            <label htmlFor={`${baseId}-as`}>As</label>
+            <select
+              id={`${baseId}-as`}
+              value={asValue}
+              onChange={(e) => {
+                setMember(e.target.value);
+                setMessage(null);
+              }}
+            >
+              <option value="">Choose a member</option>
+              {asList.map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Button
+            size="sm"
+            variant="primary"
+            className={styles.sendButton}
+            disabled={friend === undefined || asValue === '' || sending}
+            onClick={() => void submit()}
+          >
+            {sending ? 'Sending…' : 'Send'}
+          </Button>
+        </div>
+      )}
+      {message !== null &&
+        (message.ok ? (
+          <p role="status" className={confirmStyles.message}>
+            {message.text}
+          </p>
+        ) : (
+          <p role="alert" className={styles.error}>
+            {message.text}
+          </p>
+        ))}
+    </section>
   );
 }
 

@@ -10,14 +10,19 @@ import {
 } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import type { RememberOffer } from '../lib/collection';
+import { PracticeContactsContext } from '../hooks/useContacts';
+import { parsePayMethods } from '../lib/payMethods';
 import { NICKNAMES_MAX } from '../lib/profileName';
 import { WRITE_TIMEOUT_MS, authorisedFetch, withDeadline } from '../lib/writeQueue';
+import type { PayMethod } from '../types';
 
 type ProfileValue = {
   status: 'loading' | 'ready' | 'error';
   displayName: string | null;
   /** Other names the user goes by, tidied and sorted; empty when none. */
   nicknames: string[];
+  /** The account's own payment methods, 0 to 3, the first preferred (F3). */
+  payMethods: PayMethod[];
   /** The last failed remember's message, until a profile save succeeds or it's dismissed. Shown on Collection. */
   saveError: string | null;
   /**
@@ -32,6 +37,10 @@ type ProfileValue = {
    */
   remember: (name: string, as: RememberOffer) => Promise<void>;
   dismissSaveError: () => void;
+  /** Stores the whole list of own payment methods. Not optimistic; resolves true once stored. */
+  savePayMethods: (methods: PayMethod[]) => Promise<boolean>;
+  /** Shows a failure on Collection's strip, for a save that happens after its dialog has closed. */
+  reportSaveError: (message: string) => void;
   /** Whether the account has answered Collection's one-time "Already settled?" question. */
   alreadySettledAnswered: boolean;
   /** Records the answer, on screen at once; a failure is silent and it is asked again next load. */
@@ -63,6 +72,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ProfileValue['status']>('loading');
   const [displayName, setDisplayName] = useState<string | null>(null);
   const [nicknames, setNicknames] = useState<string[]>([]);
+  const [payMethods, setPayMethods] = useState<PayMethod[]>([]);
   const [alreadySettledAnswered, setAlreadySettledAnswered] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [reloads, setReloads] = useState(0);
@@ -86,12 +96,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           return (await res.json()) as {
             displayName?: unknown;
             nicknames?: unknown;
+            payMethods?: unknown;
             alreadySettledAnsweredAt?: unknown;
           };
         });
         if (cancelled) return;
         setDisplayName(typeof body.displayName === 'string' ? body.displayName : null);
         setNicknames(namesFrom(body.nicknames));
+        setPayMethods(parsePayMethods(body.payMethods) ?? []);
         setAlreadySettledAnswered(body.alreadySettledAnsweredAt != null);
         setStatus('ready');
       } catch (err) {
@@ -131,9 +143,18 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
                 code: typeof err?.code === 'string' ? err.code : undefined,
               };
             }
-            const stored = (await res.json()) as { displayName?: unknown; nicknames?: unknown };
-            setDisplayName(typeof stored.displayName === 'string' ? stored.displayName : null);
-            setNicknames(namesFrom(stored.nicknames));
+            const stored = (await res.json()) as {
+              displayName?: unknown;
+              nicknames?: unknown;
+              payMethods?: unknown;
+            };
+            // A response sets only what it carries: a payment methods save answers with just
+            // the methods, and must not wipe the names (and the reverse).
+            if ('displayName' in stored) {
+              setDisplayName(typeof stored.displayName === 'string' ? stored.displayName : null);
+            }
+            if ('nicknames' in stored) setNicknames(namesFrom(stored.nicknames));
+            if ('payMethods' in stored) setPayMethods(parsePayMethods(stored.payMethods) ?? []);
             setSaveError(null);
             return { ok: true as const };
           });
@@ -154,6 +175,11 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     [patch],
   );
 
+  const savePayMethods = useCallback(
+    async (methods: PayMethod[]): Promise<boolean> => (await patch({ payMethods: methods })).ok,
+    [patch],
+  );
+
   const remember = useCallback(
     async (name: string, as: RememberOffer): Promise<void> => {
       const result = await patch(as === 'name' ? { displayName: name } : { addNickname: name });
@@ -170,6 +196,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   );
 
   const dismissSaveError = useCallback(() => setSaveError(null), []);
+  const reportSaveError = useCallback((message: string) => setSaveError(message), []);
 
   // Outside the PATCH chain, since it touches neither name. A failure is silent:
   // the next load asks again with the live count, and after a "Yes" there's
@@ -195,10 +222,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       status,
       displayName,
       nicknames,
+      payMethods,
       saveError,
       save,
       remember,
       dismissSaveError,
+      savePayMethods,
+      reportSaveError,
       alreadySettledAnswered,
       answerAlreadySettled,
       reload,
@@ -207,10 +237,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       status,
       displayName,
       nicknames,
+      payMethods,
       saveError,
       save,
       remember,
       dismissSaveError,
+      savePayMethods,
+      reportSaveError,
       alreadySettledAnswered,
       answerAlreadySettled,
       reload,
@@ -225,17 +258,25 @@ const PRACTICE_PROFILE: ProfileValue = {
   status: 'ready',
   displayName: 'Ana',
   nicknames: [],
+  payMethods: [],
   saveError: null,
   save: async () => true,
   remember: async () => {},
   dismissSaveError: () => {},
+  savePayMethods: async () => true,
+  reportSaveError: () => {},
   alreadySettledAnswered: true,
   answerAlreadySettled: () => {},
   reload: () => {},
 };
 
 export function PracticeProfileProvider({ children }: { children: ReactNode }) {
-  return <ProfileContext.Provider value={PRACTICE_PROFILE}>{children}</ProfileContext.Provider>;
+  return (
+    <ProfileContext.Provider value={PRACTICE_PROFILE}>
+      {/* The practice "you" has no saved contacts either, and saving one does nothing. */}
+      <PracticeContactsContext.Provider value={true}>{children}</PracticeContactsContext.Provider>
+    </ProfileContext.Provider>
+  );
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
