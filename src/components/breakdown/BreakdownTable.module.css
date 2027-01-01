@@ -191,6 +191,40 @@
   display: none;
 }
 
+/* Desktop: Edit and × stay in view at the right edge, and members that don't fit
+   scroll under them. The background is what hides those; the row hover and the
+   Total row outrank it, so they still colour the whole row. */
+@media (min-width: 641px) {
+  .actionCol,
+  .action {
+    position: sticky;
+    /* Past .scroll's 0.25rem of padding, or members show in the gap. */
+    right: -0.375rem;
+    background: var(--surface);
+    /* An edge, only while members are hidden under it: a table that doesn't
+       scroll has no timeline, so the animation never applies. */
+    animation: scrolledUnder linear;
+    animation-timeline: scroll(x);
+  }
+
+  /* Five members (the fifth is the seventh column) miss fitting by 45px, so from
+     there on the Item column gives that up. Fewer members keep the 240px. The
+     width stops a long name widening the column on one card and not the next. */
+  .table:has(.memberCol:nth-child(7) ~ .actionCol) th.itemCol {
+    width: 190px;
+    min-width: 190px;
+  }
+}
+
+@keyframes scrolledUnder {
+  0%,
+  99% {
+    box-shadow:
+      -1px 0 0 var(--border2),
+      -10px 0 10px -4px rgba(0, 0, 0, 0.35);
+  }
+}
+
 /* Always-visible thin scrollbar so the horizontal scroll is discoverable. */
 .scroll {
   scrollbar-width: thin;

@@ -124,7 +124,7 @@ export function BreakdownTable({ group, members, editable = true, onEdit }: Prop
                           {r.parts.has(m) ? formatSignedMoney(r.parts.get(m)!) : ''}
                         </td>
                       ))}
-                      {editable && <td />}
+                      {editable && <td className={styles.action} />}
                     </tr>
                   );
                 })}
@@ -144,7 +144,7 @@ export function BreakdownTable({ group, members, editable = true, onEdit }: Prop
                 {group.totals[m] > 0 ? formatMoney(group.totals[m]) : '—'}
               </td>
             ))}
-            {editable && <td />}
+            {editable && <td className={styles.action} />}
           </tr>
         </tbody>
       </table>
