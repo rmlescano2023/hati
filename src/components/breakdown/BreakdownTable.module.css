@@ -74,13 +74,14 @@
    All of them are right-aligned mono numerals, so without emphasis the price
    reads as just another share. Every header is full-brightness, so this one
    stays a step ahead on weight (700 against 600 — both are real faces in the
-   loaded DM Sans range, not synthesised), and its values are semibold. */
+   loaded DM Sans range, not synthesised), and its values are medium, the
+   heaviest DM Mono there is. */
 .table th.priceCol {
   font-weight: 700;
 }
 
 .table td.price {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .table th.r {
@@ -133,7 +134,7 @@
 }
 
 .totalRow td {
-  font-weight: 600;
+  font-weight: 500;
   background: var(--surface2);
   font-family: var(--mono);
   font-size: 12px;
