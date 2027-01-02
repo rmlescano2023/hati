@@ -185,11 +185,34 @@ one of them, this is the source of truth.
   within CSS Modules and the tokens in `src/styles/tokens.css`.
 - `design-taste-frontend`: critiquing Hati's UI, or building a landing page.
   Not for routine screen changes.
+- `impeccable`: `audit` checks a screen's accessibility, performance and
+  responsive layout, and `polish` is a last pass before shipping. Critiques stay
+  with `design-taste-frontend` and screen design with `frontend-design`, unless
+  the owner asks for Impeccable by name. Never turn on its hooks, usage data or
+  update checks.
+- `emil-design-eng`: adding or changing an animation, a transition, or a hover
+  or press state. Plain CSS in the component's module, with reduced motion
+  handled.
+- `improve-animations`: reviewing or fixing motion the app already has.
+- `mobile-native`: something feels wrong on a phone, or a change affects
+  tapping, scrolling or the on-screen keyboard. Say which fixes still need
+  checking on a real phone.
+- `break-ui`: trying worst-case data (long names, huge amounts, empty lists) on
+  a new or changed screen. The data is made up and goes in through props or
+  mocks, never as rows in the shared database.
+- `playwright-cli`: checking the running app from the command line, at phone and
+  desktop widths, where no sign-in is needed. `ui-ux-tester` still does its
+  walkthroughs in the owner's Chrome. Never attach Playwright to the owner's own
+  browser unless they ask.
 - `humanizer`: in-app copy, What's new notes, guides and docs.
 - `find-skills`: only when the owner wants a new skill. Installing one needs
   the owner's approval.
 - `scrolltide-ai-studio`: marketing pages only, when the owner asks for one.
   Never for the app's own screens, even if the request says "redesign".
+- Don't commit files these skills write for themselves (`plans/`, `PRODUCT.md`,
+  `DESIGN.md`, `.impeccable/`, `.playwright-cli/`) unless the owner asks. This
+  repo is public and page captures can show real user data, so never attach a
+  capture of real data to a pull request either.
 
 **Deliberately absent:** an in-app calculator, currency selection, offline
 use. Don't add them without the owner asking.
