@@ -2,9 +2,13 @@ import { createElement } from 'react';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FinishSessionDialog } from './FinishSessionDialog';
 import { PracticeProfileProvider } from '../../context/ProfileContext';
+
+// The dialog reads the account's saved contacts, which needs Clerk's token. A static render has no
+// provider, and no request is made (effects don't run), so a stand-in is all that is needed.
+vi.mock('@clerk/clerk-react', () => ({ useAuth: () => ({ getToken: async () => null }) }));
 
 const source = (path: string) => readFileSync(resolve(__dirname, path), 'utf8');
 
@@ -14,6 +18,7 @@ const render = (offerDueDate: boolean) =>
     createElement(PracticeProfileProvider, {
       children: createElement(FinishSessionDialog, {
         members: ['Ana', 'Ben'],
+        records: [],
         offerDueDate,
         onCancel: () => {},
         onConfirm: () => {},
@@ -88,8 +93,8 @@ describe('where the SOA goes (AC-1.1, A3)', () => {
   it('hints at the download and hands the close save to the statement job', () => {
     const button = source('./CloseSessionButton.tsx');
     expect(button).toContain('Locks the numbers, downloads the SOA and starts collecting.');
-    expect(button).toContain('closeSession(me, dueDate, resolve)');
-    expect(button).toContain('onClosed(closeSaved, dueDate)');
+    expect(button).toContain('closeSession(me, dueDate, payTo, resolve)');
+    expect(button).toContain('onClosed(closeSaved, dueDate, payTo)');
   });
 
   it('offers the due date only for a session that has a settlement line (A10)', () => {

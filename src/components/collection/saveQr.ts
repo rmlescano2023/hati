@@ -1,3 +1,4 @@
+import { downloadBlob } from '../../lib/downloadBlob';
 import { encodeQr, qrPath } from '../../lib/qr';
 import { qrImageScale, wrapTitle } from '../../lib/qrImage';
 
@@ -59,4 +60,31 @@ export function canShareFile(file: File): boolean {
     typeof navigator.canShare === 'function' &&
     navigator.canShare({ files: [file] })
   );
+}
+
+/**
+ * Shares a payment QR's PNG on a touch device that can, else downloads it. Never rejects: it says
+ * what happened, so the caller can show a failure and stay quiet about the rest.
+ */
+export async function saveQrFile(
+  text: string,
+  title: string,
+  fileName: string,
+): Promise<'shared' | 'downloaded' | 'dismissed' | 'failed'> {
+  try {
+    const file = await makeQrPng(text, title, fileName);
+    if (canShareFile(file)) {
+      try {
+        await navigator.share({ files: [file], title });
+        return 'shared';
+      } catch (err) {
+        // Dismissing the sheet is a choice, not a failure. Anything else falls back to a download.
+        if (err instanceof DOMException && err.name === 'AbortError') return 'dismissed';
+      }
+    }
+    downloadBlob(file, fileName);
+    return 'downloaded';
+  } catch {
+    return 'failed';
+  }
 }

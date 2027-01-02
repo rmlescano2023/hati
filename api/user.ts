@@ -1,6 +1,11 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { ensureUser, getUserId, pool } from './_shared.js';
-import { parseProfileInput, parseUserMark } from './_validate.js';
+import {
+  carriesPayMethods,
+  parsePayMethodsUpdate,
+  parseProfileInput,
+  parseUserMark,
+} from './_validate.js';
 import { WHATS_NEW_VERSION } from '../src/lib/whatsNew.js';
 import { NICKNAMES_MAX, applyProfileUpdate } from '../src/lib/profileName.js';
 
@@ -29,7 +34,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     await ensureUser(userId);
     const { rows } = await pool.sql`
       select onboarded_at, display_name, nicknames, whats_new_version, already_settled_answered_at,
-             expenses_guide_seen_at, collection_guide_seen_at
+             expenses_guide_seen_at, collection_guide_seen_at, pay_methods
       from users where id = ${userId}`;
     const onboardedAt = rows[0]?.onboarded_at ?? null;
     const answeredAt = rows[0]?.already_settled_answered_at ?? null;
@@ -39,6 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       onboardedAt: onboardedAt === null ? null : new Date(onboardedAt).toISOString(),
       displayName: rows[0]?.display_name ?? null,
       nicknames: rows[0]?.nicknames ?? [],
+      payMethods: rows[0]?.pay_methods ?? [],
       whatsNewVersion: rows[0]?.whats_new_version ?? null,
       alreadySettledAnsweredAt: answeredAt === null ? null : new Date(answeredAt).toISOString(),
       expensesGuideSeenAt: expensesSeenAt === null ? null : new Date(expensesSeenAt).toISOString(),
@@ -95,6 +101,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   if (req.method === 'PATCH') {
     const raw = typeof req.body === 'string' ? JSON.parse(req.body || 'null') : req.body;
+
+    // A body with a `payMethods` key is the payment methods branch, and only that: any other key
+    // beside it is malformed. Every other body is the names branch below, unchanged.
+    if (carriesPayMethods(raw)) {
+      const update = parsePayMethodsUpdate(raw);
+      if (update === null) return res.status(400).json({ error: 'Malformed profile.' });
+      if (!update.ok) {
+        return update.code === 'invalid_qr'
+          ? res.status(400).json({ error: "This isn't a payment QR.", code: 'invalid_qr' })
+          : res.status(400).json({ error: 'Malformed payment details.', code: 'invalid_method' });
+      }
+      await ensureUser(userId);
+      // The methods are replaced whole, so no lock is needed. An empty list is stored as [].
+      await pool.sql`
+        update users set pay_methods = ${JSON.stringify(update.payMethods)}::jsonb
+        where id = ${userId}`;
+      return res.status(200).json({ payMethods: update.payMethods });
+    }
+
     const input = parseProfileInput(raw);
     if (!input) return res.status(400).json({ error: 'Malformed profile.' });
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addMeQrFileName,
   PDF_HEADING_WORD_MAX,
   breakLongWords,
+  payQrFileName,
   printableSessionName,
   qrFileName,
   soaFileName,
@@ -118,5 +120,22 @@ describe('breakLongWords', () => {
     expect(breakLongWords(`Trip ${'y'.repeat(30)}`, 18)).toBe(
       `Trip ${'y'.repeat(18)}\n${'y'.repeat(12)}`,
     );
+  });
+});
+
+describe('payQrFileName', () => {
+  it('names the file for the member and the label', () => {
+    expect(payQrFileName('Dino', 'GCash QR')).toBe('Hati-pay-Dino-GCash-QR.png');
+  });
+});
+
+describe('addMeQrFileName', () => {
+  it('names the image after the person, cleaned as the SOA is', () => {
+    expect(addMeQrFileName('Ana Cruz')).toBe('Hati-add-me-Ana-Cruz.png');
+  });
+
+  it('falls back to "link" with no usable name', () => {
+    expect(addMeQrFileName(null)).toBe('Hati-add-me-link.png');
+    expect(addMeQrFileName('???')).toBe('Hati-add-me-link.png');
   });
 });

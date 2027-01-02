@@ -1,4 +1,6 @@
 .header {
+  /* The notifications panel is placed against the header on a phone. */
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;

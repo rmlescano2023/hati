@@ -390,7 +390,7 @@ export function GuideTour<P>({
         styles={{
           // Skip is the way out, not the way forward: it should be findable
           // without competing with the button that continues.
-          buttonSkip: { color: '#6c727d', fontSize: 13 },
+          buttonSkip: { color: '#888e99', fontSize: 13 },
           buttonBack: { color: '#a8adb7', fontSize: 13, marginRight: 4 },
           buttonPrimary: { fontWeight: 600 },
         }}

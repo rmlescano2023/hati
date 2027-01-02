@@ -74,13 +74,14 @@
    All of them are right-aligned mono numerals, so without emphasis the price
    reads as just another share. Every header is full-brightness, so this one
    stays a step ahead on weight (700 against 600 — both are real faces in the
-   loaded DM Sans range, not synthesised), and its values are semibold. */
+   loaded DM Sans range, not synthesised), and its values are medium, the
+   heaviest DM Mono there is. */
 .table th.priceCol {
   font-weight: 700;
 }
 
 .table td.price {
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .table th.r {
@@ -133,7 +134,7 @@
 }
 
 .totalRow td {
-  font-weight: 600;
+  font-weight: 500;
   background: var(--surface2);
   font-family: var(--mono);
   font-size: 12px;
@@ -188,6 +189,64 @@
 /* The one beside the name is for a phone; the desktop's sits beside ×. */
 .editInline {
   display: none;
+}
+
+/* Desktop: Edit and × stay in view at the right edge, and members that don't fit
+   scroll under them. The background is what hides those; the row hover and the
+   Total row outrank it, so they still colour the whole row. */
+@media (min-width: 641px) {
+  .actionCol,
+  .action {
+    position: sticky;
+    /* Past .scroll's 0.25rem of padding, or members show in the gap. */
+    right: -0.375rem;
+    background: var(--surface);
+  }
+
+  /* An edge, only while members are hidden under the column. It is a strip beside
+     each cell rather than a box-shadow on the cell, because Chrome doesn't paint
+     a cell's box-shadow in a collapsed-border table. The strips reach over the
+     row lines so they join up. A table that doesn't scroll has no timeline, so
+     the animation never applies and the strip stays invisible. */
+  .actionCol::before,
+  .action::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: -1px;
+    right: 100%;
+    width: 10px;
+    background: linear-gradient(to left, var(--border2) 1px, rgba(0, 0, 0, 0.35) 1px, transparent);
+    pointer-events: none;
+    opacity: 0;
+    /* A step, not a fade: the far end of the scroll can land a fraction short of
+       100%, and a fade would leave a faint line there. */
+    animation: scrolledUnder step-start;
+    animation-timeline: scroll(x);
+  }
+
+  /* No row line under these to reach over. Overlapping would double the shadow,
+     and past the last row it would make the table scroll by a pixel. */
+  .hasLines .action::before,
+  .lineRow:not(.lastLine) .action::before,
+  .totalRow .action::before {
+    bottom: 0;
+  }
+
+  /* Five members (the fifth is the seventh column) miss fitting by 45px, so from
+     there on the Item column gives that up. Fewer members keep the 240px. The
+     width stops a long name widening the column on one card and not the next. */
+  .table:has(.memberCol:nth-child(7) ~ .actionCol) th.itemCol {
+    width: 190px;
+    min-width: 190px;
+  }
+}
+
+@keyframes scrolledUnder {
+  0%,
+  99% {
+    opacity: 1;
+  }
 }
 
 /* Always-visible thin scrollbar so the horizontal scroll is discoverable. */
